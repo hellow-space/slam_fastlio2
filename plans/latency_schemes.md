@@ -2,7 +2,7 @@
 
 每个新方案按编号追加，保留失败与未完成记录，不将论文/PR作者结果当本机测量。
 
-**当前实验源码包含方案001＋002**，正常安装尚未更新。方案002按用户纠正完成累计补测，最新结果见 [累计报告](../experiments/002_quiet_logs/CUMULATIVE_REPORT.md)。后续默认以上一轮保留的实验源码为基线，不默认退回原代码。
+**当前实验源码包含方案001＋002＋003**。方案002累计补测见[累计报告](../experiments/002_quiet_logs/CUMULATIVE_REPORT.md)，方案003见[报告](../experiments/lio_runs/003/REPORT.md)，结论仍为RETEST。正常 `ws_livox/install` 保持不变；2026-11-24新增专用计时诊断安装 `on_optimized_0b4da33`，并由 HeightJump 计时入口选择。后续默认以上一轮保留的实验源码为基线，不默认退回原代码。
 
 **后续仅测试指定的最新室外bag**：`/home/nvidia/fastlivo_timing/outdoor_bags/handheld_20261115_202612`，约123.84秒。2026-11-21用户明确不再默认跑室内；每次一对A/B只需室外基线、室外候选各一次。新方案沿用40–100秒高负载统计窗口，同时报告全包跳过暖机后的结果；历史配方和数据不改写。
 

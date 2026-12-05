@@ -1,18 +1,19 @@
 # 新话题先读：FAST-LIVO2 当前状态与固定测试流程
 
-更新：2026-11-22。先读根目录 `AGENTS.md`，再读本文。本文用于接续项目；当前文件与Git状态变化时，以核对后的实际状态为准。
+更新：2026-12-05。先读根目录 `AGENTS.md`，再读本文。本文用于接续项目；当前文件与Git状态变化时，以核对后的实际状态为准。
 
 ## 当前项目与进度
 
 - 工作区：`/home/nvidia/wsnew`。
 - 主要源码：`ws_livox/src/FAST-LIVO2-master`；ROS 2 Humble，包 `fast_livo`，程序 `fastlivo_mapping`。当前图像关闭，优先处理LIO。
 - 用户目标：降低室外每帧处理耗时到80ms，减少积压；不以改时间戳、丢帧或降低精度制造改善。
-- **当前实验源码已经累计包含001＋002**：001为PR #465的残差去锁性能部分；002为关闭IMU逐采样与LIO逐迭代等高频调试输出。下一项编号为 **003**。
-- 核对时HEAD为 `e1187af5c67544603905285f0274cb1d136545a6`，上述运行源码修改仍在未提交工作区。**只看HEAD不能还原当前累计版本**；保留现有dirty和未跟踪资料。
-- 正常 `ws_livox/install` 未更新；正常安装与当前实验源码不是同一个已验证版本。离线测试使用独立worktree和构建目录。
+- **当前源码累计包含001＋002＋003**：001为PR #465残差去锁部分；002为关闭高频调试输出；003为8线程默认值。累计方案及实验归档提交为 `0b4da33843cd74593fc5df0dafc9fc848ece343a`；2026-12-05按用户上传要求，将原有 `launch/nav_test.py` TF 标定改动单独提交为 `062c3f5`（雷达倾角30°，同步调整逆变换平移，TF树连接不变）。本轮仅归档和同步Git，未构建、启动ROS或重跑实验。
+- 2026-11-24按用户“全部应用”要求，构建了独立诊断安装 `/home/nvidia/.cache/fastlivo_timing_install/on_optimized_0b4da33`，启用诊断、8线程及 `filter_size_surf=0.15`，并带入当时未提交的 launch TF 改动。源码工作区 `/home/nvidia/fastlivo_timing/workspaces/optimized_0b4da33` 因 `ROOT_DIR` 输出路径而保留。
+- `MPPI_3dnavi/scripts/start_all_height_jump_timing.sh` 已指向新安装，并按 `FASTLIVO_BUILD_ID` 核验源码提交、二进制、参数和 launch 哈希。**正常 `ws_livox/install` 未覆盖**；新安装尚未启动 ROS 或播放 bag。
+- 方案003结果仍为 **RETEST**（重复性与绝对精度证据不足）；本次仅构建并切换计时启动入口，不把构建等同于性能验收或精度认可。编译链接提示 OpenCV 4.10 与 `cv_bridge` 4.5d 可能冲突；在真实 ROS overlay 下 `ldd` 无未解析库。
 - 默认单Agent，配置见 `.codex/config.toml`（当前 `agents.enabled=false`）。优先节省费用，上限 `gpt-6.1-sol/high`；不因接续项目而启动多Agent烟测。
 
-当前累计源码身份：[cumulative_source_state.json](../experiments/002_quiet_logs/cumulative_source_state.json)；完整001＋002补丁：[cumulative_combined.patch](../experiments/002_quiet_logs/cumulative_combined.patch)。不要依赖可能被清理的 `/tmp` 目录保存唯一证据。
+当前累计源码身份：[cumulative_source_state.json](../experiments/002_quiet_logs/cumulative_source_state.json)；完整001＋002补丁：[cumulative_combined.patch](../experiments/002_quiet_logs/cumulative_combined.patch)。独立安装的身份文件为 `/home/nvidia/.cache/fastlivo_timing_install/on_optimized_0b4da33/share/fast_livo/FASTLIVO_BUILD_ID`。不要依赖可能被清理的 `/tmp` 目录保存唯一证据。
 
 ## 固定输入与比较方法
 
