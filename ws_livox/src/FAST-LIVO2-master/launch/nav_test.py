@@ -108,7 +108,7 @@ def generate_launch_description():
     # line_frame
     #      |
     #      | 纯旋转
-    #      | pitch = +0.593 rad
+    #      | pitch = +0.523598775598 rad
     #      v
     # livox_frame
     #
@@ -133,17 +133,17 @@ def generate_launch_description():
     #       z = +0.310
     #
     #   Rotation:
-    #       pitch = +0.593
+    #       pitch = +0.523598775598
     #
     # 求逆后：
     #
     #   aft_mapped -> base_link:
     #
-    #       x = -0.27041439
+    #       x = -0.308323591025
     #       y =  0
-    #       z = -0.55605850
+    #       z = -0.535967875173
     #
-    #       pitch = -0.593
+    #       pitch = -0.523598775598
     #
     # ============================================================
 
@@ -152,11 +152,11 @@ def generate_launch_description():
         executable="static_transform_publisher",
         name="tf_aft_to_base",
         arguments=[
-            "-0.27041439",
+            "-0.308323591025",
             "0",
-            "-0.55605850",
+            "-0.535967875173",
             "0",
-            "-0.593",
+            "-0.523598775598",
             "0",
             "aft_mapped",
             "base_link"
@@ -208,10 +208,10 @@ def generate_launch_description():
     #
     # 只做旋转！
     #
-    # 保留原来的雷达倾斜角：
+    # 雷达安装倾斜角：
     #
-    #   pitch = +0.593 rad
-    #         ≈ +34°
+    #   pitch = +0.523598775598 rad
+    #         = +30°
     #
     # Translation 必须为 0。
     #
@@ -227,7 +227,7 @@ def generate_launch_description():
             "0",
 
             "0",
-            "0.593",
+            "0.523598775598",
             "0",
 
             "line_frame",
