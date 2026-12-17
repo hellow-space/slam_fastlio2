@@ -1,0 +1,16 @@
+b1 init {'imu_status_minus_2_count': 7, 'first_accepted_raw_stamp_s': 1794745573.3904438, 'accepted_prefix_count': 16, 'accepted_prefix_sha256': '24f3bb72b815e95d144801043a04b150dd2b6fab81a40a9f7606efcf1b332a63'}
+c1 init {'imu_status_minus_2_count': 8, 'first_accepted_raw_stamp_s': 1794745573.3930185, 'accepted_prefix_count': 16, 'accepted_prefix_sha256': 'a88556e9d1817f8d95111cc8f09c00c5d2090c65f59d41799e1aac18502e1fe7'}
+c2 init {'imu_status_minus_2_count': 8, 'first_accepted_raw_stamp_s': 1794745573.3930185, 'accepted_prefix_count': 16, 'accepted_prefix_sha256': 'a88556e9d1817f8d95111cc8f09c00c5d2090c65f59d41799e1aac18502e1fe7'}
+b2 init {'imu_status_minus_2_count': 6, 'first_accepted_raw_stamp_s': 1794745573.3851538, 'accepted_prefix_count': 16, 'accepted_prefix_sha256': '788b1d27d5850a33da1a99859df26cfbe418e9f5235f2c106061ce1aecdac99c'}
+b1 c1 peak_source_s 103.944 over_0.05m 25
+b1 c1 1188 same init False pos[m] {'mean': 0.010174, 'p50': 0.009063, 'p95': 0.027333, 'max': 0.09355}
+b2 c2 peak_source_s 103.944 over_0.05m 11
+b2 c2 1188 same init False pos[m] {'mean': 0.010968, 'p50': 0.010973, 'p95': 0.022247, 'max': 0.091274}
+b1 b2 peak_source_s 96.26 over_0.05m 0
+b1 b2 1188 same init False pos[m] {'mean': 0.005027, 'p50': 0.003405, 'p95': 0.011988, 'max': 0.030817}
+c1 c2 peak_source_s 123.76 over_0.05m 0
+c1 c2 1188 same init True pos[m] {'mean': 0.0, 'p50': 0.0, 'p95': 0.0, 'max': 0.0}
+b1 c2 peak_source_s 103.944 over_0.05m 25
+b1 c2 1188 same init False pos[m] {'mean': 0.010174, 'p50': 0.009063, 'p95': 0.027333, 'max': 0.09355}
+b2 c1 peak_source_s 103.944 over_0.05m 11
+b2 c1 1188 same init False pos[m] {'mean': 0.010968, 'p50': 0.010973, 'p95': 0.022247, 'max': 0.091274}

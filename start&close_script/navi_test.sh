@@ -6,7 +6,8 @@ start() {
     gnome-terminal --title="Livox_Driver" -- bash -c '
         cd ~/wsnew/ws_livox
         source install/setup.sh
-        ros2 launch livox_ros_driver2 msg_MID360_launch.py
+        env -u CYCLONEDDS_URI ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp \
+            ros2 launch livox_ros_driver2 msg_MID360_launch.py
         exec bash
     ' &
 
@@ -17,7 +18,8 @@ start() {
         cd ~/wsnew/ws_livox
         source install/setup.sh
         source install/setup.bash
-        ros2 launch fast_livo nav_test.py
+        env -u CYCLONEDDS_URI ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp \
+            ros2 launch fast_livo nav_test.py
         exec bash
     ' &
     
@@ -26,7 +28,8 @@ start() {
     gnome-terminal --title="pcl" -- bash -c '
         cd /home/nvidia/MPPI_3dnavi
         source install/setup.bash
-        ros2 launch fishbot_navigation2 pcl_to_scan.launch.py
+        env -u CYCLONEDDS_URI ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp \
+            ros2 launch fishbot_navigation2 pcl_to_scan.launch.py
         exec bash
     ' &
 }

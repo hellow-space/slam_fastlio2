@@ -1,0 +1,87 @@
+diff --git a/ws_livox/src/FAST-LIVO2-master/include/LIVMapper.h b/ws_livox/src/FAST-LIVO2-master/include/LIVMapper.h
+index 3673dd3..5e0dd98 100644
+--- a/ws_livox/src/FAST-LIVO2-master/include/LIVMapper.h
++++ b/ws_livox/src/FAST-LIVO2-master/include/LIVMapper.h
+@@ -17,6 +17,7 @@ which is included as part of this source code package.
+ #include "IMU_Processing.h"
+ #include "vio.h"
+ #include "preprocess.h"
++#include "range_filter.hpp"
+ #ifdef PRE_ROS_IRON
+ #include <cv_bridge/cv_bridge.h>
+ #else
+@@ -96,6 +97,7 @@ public:
+   double blind_rgb_points = 0.0;
+   double last_timestamp_lidar = -1.0, last_timestamp_imu = -1.0, last_timestamp_img = -1.0;
+   double filter_size_surf_min = 0;
++  fast_livo::RangeFilter range_filter;
+   double filter_size_pcd = 0;
+   double _first_lidar_time = 0.0;
+   double match_time = 0, solve_time = 0, solve_const_H_time = 0;
+diff --git a/ws_livox/src/FAST-LIVO2-master/src/LIVMapper.cpp b/ws_livox/src/FAST-LIVO2-master/src/LIVMapper.cpp
+index 97a99e8..f5c3860 100755
+--- a/ws_livox/src/FAST-LIVO2-master/src/LIVMapper.cpp
++++ b/ws_livox/src/FAST-LIVO2-master/src/LIVMapper.cpp
+@@ -226,6 +226,19 @@ void LIVMapper::readParameters(rclcpp::Node::SharedPtr &node)
+   this->node->get_parameter("publish.pub_effect_point_en", pub_effect_point_en);
+   this->node->get_parameter("publish.dense_map_en", dense_map_en);
+ 
++  range_filter.enabled = try_declare.template operator()<bool>("lio.range_filter_en", true);
++  range_filter.start_m = try_declare.template operator()<double>("lio.range_filter_start", range_filter.start_m);
++  range_filter.keep_ratio = try_declare.template operator()<double>("lio.range_filter_keep_ratio", range_filter.keep_ratio);
++  // Sparse publishing shares feats_down_body. Keep it and visual modes unchanged.
++  if (range_filter.enabled && (!range_filter.valid() || !dense_map_en || img_en))
++  {
++    RCLCPP_WARN(node->get_logger(), "Range filter disabled: require dense LIO, start > 0 and 0 < keep_ratio <= 1");
++    range_filter.enabled = false;
++  }
++  if (range_filter.enabled)
++    RCLCPP_INFO(node->get_logger(), "LIO range filter: start %.2f m, keep %.3f per direction",
++                range_filter.start_m, range_filter.keep_ratio);
++
+   p_pre->blind_sqr = p_pre->blind * p_pre->blind;
+ }
+ 
+@@ -483,6 +496,7 @@ void LIVMapper::handleLIO()
+ 
+   downSizeFilterSurf.setInputCloud(feats_undistort);
+   downSizeFilterSurf.filter(*feats_down_body);
++  range_filter.apply(*feats_down_body);
+   
+   double t_down = omp_get_wtime();
+   LIO_DIAG_END(diag_down);
+diff --git a/ws_livox/src/FAST-LIVO2-master/src/main.cpp b/ws_livox/src/FAST-LIVO2-master/src/main.cpp
+index a313d9a..b770455 100755
+--- a/ws_livox/src/FAST-LIVO2-master/src/main.cpp
++++ b/ws_livox/src/FAST-LIVO2-master/src/main.cpp
+@@ -1,4 +1,8 @@
+ #include "LIVMapper.h"
++#include "rclcpp/exceptions/exceptions.hpp"
++
++#include <iostream>
++#include <string>
+ 
+ int main(int argc, char **argv)
+ {  
+@@ -11,7 +15,20 @@ int main(int argc, char **argv)
+   image_transport::ImageTransport it_(nh);
+   LIVMapper mapper(nh, "laserMapping", options);
+   mapper.initializeSubscribersAndPublishers(nh, it_);
+-  mapper.run(nh);
++  try
++  {
++    mapper.run(nh);
++  }
++  catch (const rclcpp::exceptions::RCLError &error)
++  {
++    const std::string message(error.what());
++    if (rclcpp::ok() || message.find("failed to create guard condition") == std::string::npos ||
++        message.find("context is not valid") == std::string::npos)
++    {
++      throw;
++    }
++    std::cerr << "Warning: offline shutdown invalidated the ROS guard condition: " << message << '\n';
++  }
+   rclcpp::shutdown();
+   return 0;
+ }

@@ -1,0 +1,134 @@
+2026-12-14 / Asia/Shanghai. 导航板摘录。仅保留与本次诊断相关的事件和字段。
+
+tailscaled    2026-12-14 17:38:00 — 2026-12-14 19:00:00
+2026-12-14T18:34:00+0800 Switching ipn state Running -> Stopped (WantRunning=false, nm=true)
+2026-12-14T18:35:01+0800 Switching ipn state Stopped -> Starting (WantRunning=true, nm=true)
+2026-12-14T18:35:01+0800 Switching ipn state Starting -> Running (WantRunning=true, nm=true)
+2026-12-14T18:37:44+0800 Switching ipn state Running -> Stopped (WantRunning=false, nm=true)
+2026-12-14T18:57:57+0800 Switching ipn state Stopped -> Starting (WantRunning=true, nm=true)
+2026-12-14T18:57:57+0800 Switching ipn state Starting -> Running (WantRunning=true, nm=true)
+
+wpa_supplicant    2026-12-14 17:38:00 — 2026-12-14 19:00:00
+2026-12-14T17:39:07+0800 CTRL-EVENT-DISCONNECTED
+2026-12-14T17:39:12+0800 CTRL-EVENT-CONNECTED
+2026-12-14T18:35:51+0800 CTRL-EVENT-DISCONNECTED
+2026-12-14T18:36:09+0800 CTRL-EVENT-CONNECTED
+2026-12-14T18:38:37+0800 CTRL-EVENT-DISCONNECTED
+2026-12-14T18:38:38+0800 CTRL-EVENT-CONNECTED
+2026-12-14T18:59:06+0800 CTRL-EVENT-DISCONNECTED
+2026-12-14T18:59:10+0800 CTRL-EVENT-CONNECTED
+
+NetworkManager    2026-12-14 17:38:00 — 2026-12-14 19:00:00
+2026-12-14T17:39:12+0800 Connected to wireless network "TITA4252955"
+2026-12-14T17:41:55+0800 device (eno1): carrier: link connected
+2026-12-14T18:36:09+0800 Connected to wireless network [other SSID]
+2026-12-14T18:38:38+0800 Connected to wireless network "TITA4252955"
+2026-12-14T18:59:10+0800 Connected to wireless network [other SSID]
+
+ROS launch.log 文件夹及关键信息。时间取每行 Unix 时间戳。
+2026-12-14-17-40-48-451790-nvidia-desktop-6443
+17:40:48.557 [INFO] [livox_ros_driver2_node-1]: process started with pid [6455]
+17:42:20.527 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+17:42:20.529 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT) again, ignoring...
+2026-12-14-17-40-50-247692-nvidia-desktop-6510
+17:40:50.346 [INFO] [fastlivo_mapping-1]: process started with pid [6523]
+17:40:50.346 [INFO] [static_transform_publisher-2]: process started with pid [6525]
+17:40:50.347 [INFO] [static_transform_publisher-3]: process started with pid [6527]
+17:40:50.347 [INFO] [static_transform_publisher-4]: process started with pid [6529]
+17:42:20.532 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+17:42:20.536 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT) again, ignoring...
+17:42:20.544 [ERROR] [static_transform_publisher-2]: process has died [pid 6525, exit code -2
+17:42:20.545 [ERROR] [static_transform_publisher-3]: process has died [pid 6527, exit code -2
+2026-12-14-17-40-52-288871-nvidia-desktop-6649
+17:40:52.378 [INFO] [pointcloud_to_laserscan_node-1]: process started with pid [6650]
+17:42:20.542 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+17:42:20.545 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT) again, ignoring...
+2026-12-14-17-41-04-814963-nvidia-desktop-7035
+17:41:06.146 [INFO] [component_container_isolated-1]: process started with pid [7103]
+17:41:06.148 [INFO] [robot_state_publisher-2]: process started with pid [7105]
+17:41:06.148 [INFO] [rviz2-3]: process started with pid [7107]
+17:42:08.032 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+17:42:10.044 [ERROR] [rviz2-3]: process has died [pid 7107, exit code -6
+Nav2 loaded 11 components 17:41:06.502 — 17:41:06.945
+2026-12-14-17-42-37-431918-nvidia-desktop-8217
+17:42:37.528 [INFO] [livox_ros_driver2_node-1]: process started with pid [8228]
+17:44:07.891 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+17:44:10.254 [ERROR] [livox_ros_driver2_node-1]: process has died [pid 8228, exit code -11
+2026-12-14-17-42-39-605555-nvidia-desktop-8286
+17:42:39.720 [INFO] [fastlivo_mapping-1]: process started with pid [8303]
+17:42:39.721 [INFO] [static_transform_publisher-2]: process started with pid [8305]
+17:42:39.721 [INFO] [static_transform_publisher-3]: process started with pid [8307]
+17:42:39.722 [INFO] [static_transform_publisher-4]: process started with pid [8309]
+17:44:07.896 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+2026-12-14-17-42-41-626159-nvidia-desktop-8428
+17:42:41.725 [INFO] [pointcloud_to_laserscan_node-1]: process started with pid [8429]
+17:44:07.904 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+2026-12-14-17-42-53-481211-nvidia-desktop-8808
+17:42:54.958 [INFO] [component_container_isolated-1]: process started with pid [8865]
+17:42:54.958 [INFO] [robot_state_publisher-2]: process started with pid [8867]
+17:42:54.958 [INFO] [rviz2-3]: process started with pid [8869]
+17:43:55.352 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+17:43:57.358 [ERROR] [rviz2-3]: process has died [pid 8869, exit code -11
+Nav2 loaded 11 components 17:42:55.252 — 17:42:56.157
+2026-12-14-18-41-59-717299-nvidia-desktop-53556
+18:41:59.807 [INFO] [livox_ros_driver2_node-1]: process started with pid [53567]
+18:46:57.926 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+18:47:00.743 [ERROR] [livox_ros_driver2_node-1]: process has died [pid 53567, exit code -11
+2026-12-14-18-42-01-787574-nvidia-desktop-53642
+18:42:01.888 [INFO] [fastlivo_mapping-1]: process started with pid [53655]
+18:42:01.889 [INFO] [static_transform_publisher-2]: process started with pid [53657]
+18:42:01.889 [INFO] [static_transform_publisher-3]: process started with pid [53659]
+18:42:01.889 [INFO] [static_transform_publisher-4]: process started with pid [53661]
+18:46:57.933 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+2026-12-14-18-42-03-941823-nvidia-desktop-53784
+18:42:04.038 [INFO] [pointcloud_to_laserscan_node-1]: process started with pid [53786]
+18:46:57.942 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+2026-12-14-18-42-15-770792-nvidia-desktop-54199
+18:42:17.139 [INFO] [component_container_isolated-1]: process started with pid [54255]
+18:42:17.140 [INFO] [robot_state_publisher-2]: process started with pid [54257]
+18:42:17.140 [INFO] [rviz2-3]: process started with pid [54259]
+18:46:45.418 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+18:46:47.434 [ERROR] [rviz2-3]: process has died [pid 54259, exit code -11
+Nav2 loaded 11 components 18:42:17.507 — 18:42:18.191
+
+面板事件文件和结果。文件名反映该操作记录落盘时间。
+20261214_174223_panel_start_height_obstacle.log [ERROR] (START_FAILED)
+20261214_174226_panel_stop_all.log [OK] (STOPPED)
+20261214_174318_panel_start_height_obstacle.log [OK] (READY)
+20261214_174413_panel_stop_all.log [OK] (STOPPED)
+20261214_184240_panel_start_height_obstacle.log [OK] (READY)
+20261214_184703_panel_stop_all.log [OK] (STOPPED)
+
+导航板归档的 /joy 图查询，文件没有精确采集时间。
+Publisher count: 1
+Node name: teleop_command_node
+Node namespace: /tita4252955
+GID: 01.0f.ef.6f.46.06.40.ee.00.00.00.00.00.00.1a.03.00.00.00.00.00.00.00.00
+  Reliability: RELIABLE
+  History (Depth): KEEP_LAST (1)
+  Durability: VOLATILE
+Subscription count: 4
+Node name: joy_controller_node
+Node namespace: /tita4252955
+GID: 01.0f.ef.6f.44.06.d8.8a.00.00.00.00.00.00.12.04.00.00.00.00.00.00.00.00
+  Reliability: BEST_EFFORT
+  History (Depth): KEEP_LAST (1)
+  Durability: VOLATILE
+Node name: teleop_command_node
+Node namespace: /tita4252955
+GID: 01.0f.ef.6f.46.06.40.ee.00.00.00.00.00.00.16.04.00.00.00.00.00.00.00.00
+  Reliability: RELIABLE
+  History (Depth): KEEP_LAST (1)
+  Durability: VOLATILE
+Node name: teleop_command_node
+Node namespace: /tita4252955
+GID: 01.0f.ef.6f.46.06.40.ee.00.00.00.00.00.00.1b.04.00.00.00.00.00.00.00.00
+  Reliability: RELIABLE
+  History (Depth): KEEP_LAST (1)
+  Durability: VOLATILE
+Node name: ab_switcher
+Node namespace: /
+GID: 01.0f.ef.6f.49.06.df.ac.00.00.00.00.00.00.13.04.00.00.00.00.00.00.00.00
+  Reliability: BEST_EFFORT
+  History (Depth): KEEP_LAST (1)
+  Durability: VOLATILE

@@ -1,0 +1,2 @@
+/tmp/lio-benchmark-yhyesfei/candidate-001-build
+/tmp/lio-benchmark-yhyesfei/candidate-001-install

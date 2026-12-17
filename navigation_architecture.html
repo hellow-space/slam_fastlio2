@@ -1,0 +1,1856 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>当前 2.5D 导航系统真实架构与运行逻辑可视化 (FAST-LIVO2 + CuPy Elevation + Nav2 MPPI)</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #d8e0ea;
+    --border-strong: #b8c4d4;
+    --text: #0f172a;
+    --text-2: #334155;
+    --text-3: #64748b;
+
+    --c-perc: #0284c7; --c-perc-bg: #e0f2fe; --c-perc-bd: #38bdf8;
+    --c-loc:  #7c3aed; --c-loc-bg:  #ede9fe; --c-loc-bd:  #a78bfa;
+    --c-map:  #059669; --c-map-bg:  #d1fae5; --c-map-bd:  #34d399;
+    --c-plan: #d97706; --c-plan-bg: #fef3c7; --c-plan-bd: #fbbf24;
+    --c-dec:  #dc2626; --c-dec-bg:  #fee2e2; --c-dec-bd:  #f87171;
+    --c-ctrl: #0f766e; --c-ctrl-bg: #ccfbf1; --c-ctrl-bd: #2dd4bf;
+    --c-leg:  #475569; --c-leg-bg:  #f1f5f9; --c-leg-bd:  #94a3b8;
+
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 14px; line-height: 1.55;
+  }
+
+  /* Header */
+  header {
+    background: #0f172a; color: #f8fafc;
+    padding: 14px 24px;
+    border-bottom: 1px solid #1e293b;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .hdr-title h1 {
+    margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0.2px;
+  }
+  .hdr-sub {
+    margin-top: 3px; font-size: 12px; color: #94a3b8; font-family: var(--mono);
+  }
+  .hdr-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .badge-active { background: #064e3b; color: #a7f3d0; border-color: #059669; }
+  .badge-iso    { background: #78350f; color: #fde68a; border-color: #d97706; }
+  .badge-ro     { background: #1e293b; color: #cbd5e1; border-color: #475569; }
+
+  /* Tabs + Toolbar */
+  .bar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 24px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    position: sticky; top: 0; z-index: 30;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab-btn {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2);
+    padding: 7px 13px; border-radius: 7px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s ease;
+  }
+  .tab-btn:hover { border-color: var(--c-perc); color: var(--c-perc); }
+  .tab-btn.active {
+    background: #0f172a; color: #ffffff; border-color: #0f172a;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+  }
+
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  }
+  .ctrl-group {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 7px; padding: 3px 6px;
+  }
+  .ctrl-group label {
+    font-size: 12px; color: var(--text-3); font-weight: 600; padding: 0 4px;
+  }
+  select.chain-select {
+    border: none; background: transparent; color: var(--text);
+    font-size: 12.5px; font-weight: 600; padding: 3px 4px; outline: none; cursor: pointer;
+    max-width: 240px;
+  }
+  .icon-btn {
+    border: 1px solid var(--border); background: #fff; color: var(--text-2);
+    border-radius: 6px; padding: 5px 9px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.12s;
+  }
+  .icon-btn:hover { background: #f1f5f9; border-color: var(--border-strong); color: var(--text); }
+  .icon-btn.on { background: #eff6ff; border-color: var(--c-perc); color: var(--c-perc); }
+
+  /* Legend Strip */
+  .legend-strip {
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    padding: 7px 24px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 12px; color: var(--text-2);
+  }
+  .legend-items { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .leg-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+  .swatch {
+    width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid;
+    display: inline-block;
+  }
+  .line-swatch { width: 22px; height: 0; border-top: 2px solid #334155; display: inline-block; }
+  .line-swatch.dashed { border-top-style: dashed; border-top-color: #0284c7; }
+  .line-swatch.legacy { border-top-style: dotted; border-top-color: #64748b; }
+
+  /* Main Workspace */
+  .workspace {
+    display: grid;
+    grid-template-columns: 1fr 390px;
+    gap: 0;
+    height: calc(100vh - 155px);
+    min-height: 620px;
+    max-height: 860px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  @media (max-width: 1120px) {
+    .workspace { grid-template-columns: 1fr; height: auto; max-height: none; }
+    .canvas-wrap { height: 640px; }
+    .inspector { border-left: none; border-top: 1px solid var(--border); max-height: 500px; }
+  }
+
+  .canvas-wrap {
+    position: relative; overflow: hidden;
+    background-color: #f8fafc;
+    background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+    background-size: 20px 20px;
+    cursor: grab;
+    user-select: none;
+  }
+  .canvas-wrap.dragging { cursor: grabbing; }
+  .canvas-caption {
+    position: absolute; top: 10px; left: 14px; z-index: 10;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(4px);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px; color: var(--text-2);
+    max-width: 72%;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  }
+  .canvas-caption strong { color: var(--text); }
+  .zoom-pill {
+    position: absolute; bottom: 12px; right: 14px; z-index: 10;
+    background: rgba(15, 23, 42, 0.85); color: #f8fafc;
+    padding: 3px 9px; border-radius: 999px; font-family: var(--mono); font-size: 11.5px;
+    pointer-events: none;
+  }
+  .fold-bar {
+    position: absolute; bottom: 12px; left: 14px; z-index: 10;
+    display: flex; flex-wrap: wrap; gap: 6px;
+  }
+  .fold-chip {
+    background: rgba(255,255,255,0.94); border: 1px solid var(--border-strong);
+    color: var(--text-2); border-radius: 6px; padding: 4px 9px;
+    font-size: 11.5px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 1px 4px rgba(15,23,42,0.08);
+  }
+  .fold-chip:hover { border-color: var(--c-perc); color: var(--c-perc); }
+  .fold-chip.collapsed { background: #fef3c7; border-color: #d97706; color: #92400e; }
+
+  svg#diagram-svg {
+    width: 100%; height: 100%; display: block;
+  }
+
+  /* SVG interactive styling */
+  .node-g { cursor: pointer; transition: opacity 0.2s ease; }
+  .node-g:hover .node-box { filter: drop-shadow(0 3px 8px rgba(15, 23, 42, 0.16)); }
+  .node-g.selected .node-box { stroke-width: 3px !important; filter: drop-shadow(0 0 0 3px rgba(2,132,199,0.28)); }
+  .edge-g { cursor: pointer; transition: opacity 0.2s ease; }
+  .edge-g:hover .edge-path { stroke-width: 3.2px !important; }
+  .edge-g.selected .edge-path { stroke-width: 3.6px !important; }
+
+  .dimmed { opacity: 0.16 !important; }
+  .highlighted .node-box { stroke-width: 2.8px !important; filter: drop-shadow(0 3px 10px rgba(2,132,199,0.25)); }
+  .highlighted .edge-path { stroke-width: 3.2px !important; }
+  .detail-hidden { display: none !important; }
+
+  .grp-box { rx: 10; ry: 10; }
+  .node-title { font-family: var(--sans); font-size: 12.5px; font-weight: 700; fill: #0f172a; }
+  .node-sub   { font-family: var(--mono); font-size: 10.3px; fill: #475569; }
+  .node-tag   { font-family: var(--mono); font-size: 9.5px; font-weight: 700; }
+  .edge-lbl-bg { fill: rgba(255,255,255,0.92); stroke: #e2e8f0; stroke-width: 0.8; rx: 4; }
+  .edge-lbl   { font-family: var(--mono); font-size: 10px; fill: #1e293b; font-weight: 600; }
+  .lane-title { font-family: var(--sans); font-size: 12px; font-weight: 700; fill: #334155; }
+  .phase-lbl  { font-family: var(--sans); font-size: 11px; font-weight: 700; }
+
+  /* Inspector Sidebar */
+  .inspector {
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .insp-hdr {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .insp-hdr h2 { margin: 0; font-size: 14px; font-weight: 700; }
+  .insp-body {
+    padding: 14px 16px;
+    overflow-y: auto;
+    flex: 1;
+  }
+  .insp-empty {
+    color: var(--text-3); font-size: 13px; padding: 12px 0;
+  }
+  .insp-empty ul { padding-left: 18px; margin: 8px 0; }
+  .insp-empty li { margin-bottom: 6px; }
+
+  .meta-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; border: 1px solid;
+  }
+  .pill-active  { background: #dcfce7; color: #166534; border-color: #86efac; }
+  .pill-alt     { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+  .pill-legacy  { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+  .pill-iso     { background: #ffedd5; color: #9a3412; border-color: #fdba74; }
+  .pill-ver-real { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+  .pill-ver-code { background: #f3e8ff; color: #6b21a8; border-color: #d8b4fe; }
+  .pill-ver-unv  { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+
+  .insp-sec { margin-bottom: 13px; }
+  .insp-sec-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--text-3); font-weight: 700; margin-bottom: 5px;
+    border-bottom: 1px dashed var(--border); padding-bottom: 3px;
+  }
+  .insp-text { font-size: 13px; color: var(--text-2); margin: 0; }
+  .code-list {
+    margin: 0; padding: 0; list-style: none;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .code-list li {
+    font-family: var(--mono); font-size: 11.5px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    padding: 4px 7px; border-radius: 5px; color: #0f172a;
+    word-break: break-all;
+  }
+  .kv-table {
+    width: 100%; border-collapse: collapse; font-size: 12px;
+  }
+  .kv-table td {
+    padding: 4px 6px; border-bottom: 1px solid #eef2f6; vertical-align: top;
+  }
+  .kv-table td:first-child {
+    font-family: var(--mono); font-weight: 600; color: var(--text); width: 44%;
+    word-break: break-word;
+  }
+  .kv-table td:last-child { color: var(--text-2); }
+  .jump-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .jump-btn {
+    background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;
+    border-radius: 6px; padding: 4px 9px; font-size: 12px; font-weight: 600;
+    cursor: pointer;
+  }
+  .jump-btn:hover { background: #dbeafe; }
+
+  /* Bottom Deep Analysis Section */
+  main.analysis {
+    max-width: 1460px; margin: 22px auto 48px; padding: 0 24px;
+  }
+  .analysis-head {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 18px;
+  }
+  .analysis-head h2 { margin: 0; font-size: 19px; }
+  .analysis-head span { font-size: 12px; color: var(--text-3); font-family: var(--mono); }
+
+  .analysis-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px;
+  }
+  @media (max-width: 960px) { .analysis-grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 20px; box-shadow: 0 1px 3px rgba(15,23,42,0.04);
+  }
+  .panel h3 {
+    margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 8px;
+    color: var(--text);
+  }
+  .panel h3 .num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 6px; background: #0f172a; color: #fff;
+    font-size: 12px; font-family: var(--mono);
+  }
+  .panel p { margin: 0 0 8px; color: var(--text-2); font-size: 13.5px; }
+  .panel ul, .panel ol { margin: 6px 0 0; padding-left: 19px; color: var(--text-2); font-size: 13.2px; }
+  .panel li { margin-bottom: 7px; }
+  .panel code {
+    font-family: var(--mono); font-size: 11.8px;
+    background: #f1f5f9; padding: 1px 5px; border-radius: 4px; color: #0f172a;
+  }
+  .callout {
+    margin-top: 10px; padding: 9px 12px; border-radius: 7px; font-size: 12.8px;
+    border-left: 3.5px solid;
+  }
+  .callout-warn { background: #fffbeb; border-color: #d97706; color: #78350f; }
+  .callout-danger { background: #fef2f2; border-color: #dc2626; color: #7f1d1d; }
+  .callout-info { background: #f0f9ff; border-color: #0284c7; color: #0c4a6e; }
+
+  .status-table {
+    width: 100%; border-collapse: collapse; margin-top: 18px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; font-size: 12.8px;
+  }
+  .status-table th {
+    background: #f1f5f9; text-align: left; padding: 9px 12px;
+    font-weight: 700; color: var(--text); border-bottom: 1px solid var(--border);
+  }
+  .status-table td {
+    padding: 8px 12px; border-bottom: 1px solid #edf2f7; vertical-align: top; color: var(--text-2);
+  }
+  .status-table code {
+    font-family: var(--mono); font-size: 11.5px; background: #f1f5f9; padding: 1px 4px; border-radius: 3px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hdr-title">
+    <h1>当前 2.5D 导航系统真实架构与运行逻辑可视化</h1>
+    <div class="hdr-sub">依据实装源码静态追踪：/home/nvidia/wsnew · /home/nvidia/elevation_map · /home/nvidia/MPPI_3dnavi · Nav2 Humble 1.1.20</div>
+  </div>
+  <div class="hdr-badges">
+    <span class="badge badge-active">主力配置: height_obstacle (nav2_params_height_obstacle.yaml)</span>
+    <span class="badge badge-iso">网络隔离: ROS_DOMAIN_ID=52 · LOCALHOST_ONLY=1 · 无域42速度桥</span>
+    <span class="badge badge-ro">只读分析产物 · 未修改任何导航代码</span>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="tabs" id="tab-bar">
+    <button class="tab-btn active" data-fig="fig1">Figure 1 · 总体架构与闭环</button>
+    <button class="tab-btn" data-fig="fig2">Figure 2 · 单次任务执行时序</button>
+    <button class="tab-btn" data-fig="fig3">Figure 3 · MPPI 内部周期逻辑</button>
+    <button class="tab-btn" data-fig="fig4">Figure 4 · ROS2 通信与 TF 树</button>
+  </div>
+  <div class="controls">
+    <div class="ctrl-group">
+      <label for="chain-select">高亮链路</label>
+      <select id="chain-select" class="chain-select"></select>
+    </div>
+    <button class="icon-btn" id="btn-toggle-detail" title="显示或隐藏备用实现、历史遗留和次要细节">展开备用/遗留细节</button>
+    <button class="icon-btn" id="btn-zoom-in">放大 +</button>
+    <button class="icon-btn" id="btn-zoom-out">缩小 −</button>
+    <button class="icon-btn" id="btn-fit">适应窗口</button>
+  </div>
+</div>
+
+<div class="legend-strip">
+  <div class="legend-items">
+    <span class="leg-item"><span class="swatch" style="background:var(--c-perc-bg);border-color:var(--c-perc)"></span>感知 Perception</span>
+    <span class="leg-item"><span class="swatch" style="background:var(--c-loc-bg);border-color:var(--c-loc)"></span>定位 / TF</span>
+    <span class="leg-item"><span class="swatch" style="background:var(--c-map-bg);border-color:var(--c-map)"></span>建图 / Costmap</span>
+    <span class="leg-item"><span class="swatch" style="background:var(--c-plan-bg);border-color:var(--c-plan)"></span>规划 / MPPI</span>
+    <span class="leg-item"><span class="swatch" style="background:var(--c-dec-bg);border-color:var(--c-dec)"></span>决策 / 行为树 / 管控</span>
+    <span class="leg-item"><span class="swatch" style="background:var(--c-ctrl-bg);border-color:var(--c-ctrl)"></span>控制 / 速度安全链</span>
+    <span class="leg-item"><span class="swatch" style="background:var(--c-leg-bg);border-color:var(--c-leg);border-style:dashed"></span>备用 / 遗留 / 未接入</span>
+  </div>
+  <div class="legend-items">
+    <span class="leg-item"><span class="line-swatch"></span>同步调用 / 主数据流</span>
+    <span class="leg-item"><span class="line-swatch dashed"></span>异步 Topic / TF 持续更新</span>
+    <span class="leg-item"><span class="line-swatch legacy"></span>备用 / 隔离 / 物理闭环</span>
+  </div>
+</div>
+
+<section class="workspace">
+  <div class="canvas-wrap" id="canvas-wrap">
+    <div class="canvas-caption" id="canvas-caption"></div>
+    <div class="fold-bar" id="fold-bar"></div>
+    <div class="zoom-pill" id="zoom-pill">100%</div>
+    <svg id="diagram-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+
+  <aside class="inspector">
+    <div class="insp-hdr">
+      <h2 id="insp-title">源码与接口检视器</h2>
+      <button class="icon-btn" id="btn-clear-sel" style="padding:3px 7px;font-size:11px;">重置</button>
+    </div>
+    <div class="insp-body" id="insp-body"></div>
+  </aside>
+</section>
+
+<main class="analysis">
+  <div class="analysis-head">
+    <h2>架构真实性深度分析（基于实装源码、配置与历史实测证据）</h2>
+    <span>核查基线：2026-12-15 · 严格区分静态代码推导与实机/离线实测</span>
+  </div>
+
+  <div class="analysis-grid">
+    <article class="panel">
+      <h3><span class="num">1</span>当前导航系统最核心的运行闭环</h3>
+      <p>当前主力模式 <code>height_obstacle</code>（入口 <code>scripts/start_all_height_obstacle.sh</code> → <code>nav_ctl</code>）运行的是<strong>“感知-定位-2.5D 高程-双层避障-MPPI”开环执行 / 感知闭合</strong>架构：</p>
+      <ol>
+        <li><strong>外环物理感知闭环（唯一真实运动反馈）</strong>：机器人物理运动 → <code>Livox MID-360</code> 原始点云(10Hz) + IMU → <code>FAST-LIVO2 (laserMapping)</code> 实时估计 <code>camera_init → aft_mapped</code> TF 与 <code>/aft_mapped_to_init</code>、输出去畸变点云 <code>/cloud_registered</code> → <code>elevation_mapping_node</code>(CuPy GPU, 10Hz) 融合生成 <code>/elevation_mapping_node/elevation_map</code>。</li>
+        <li><strong>中环规划与重规划闭环（2 Hz 校验 + 5 s 刷新）</strong>：<code>global_costmap</code> 融合静态 2D 地图 + <code>HeightObstacleLayer</code>(仅已知高差≥0.30m) + <code>InflationLayer</code>(0.85m)。<code>bt_navigator</code> 按极简安全行为树以 <code>2 Hz</code> 检查 <code>IsPathValid</code>，路径被高程障碍截断时立即调用 <code>NavfnPlanner</code> 重规划。</li>
+        <li><strong>内环局部轨迹优化与安全闭环（20 Hz）</strong>：<code>local_costmap</code>(10Hz, 7×7m) 融合 <code>HeightObstacleLayer</code>(高差≥0.30m + 连续未知≥5格，起步0.65m豁免) + <code>InflationLayer</code>(0.82m) → <code>MPPIController</code> 采样 <code>1000×45</code> 轨迹，经 <code>CostCritic</code>(足迹级连续代价) 与 <code>HeightJumpCritic</code>(断流/过期/越界硬保护 <code>fail_flag</code>) 评分输出 <code>/command/cmd_twist</code> → <code>velocity_smoother</code>(OPEN_LOOP) → <code>/command/cmd_twist_smoothed</code> → <code>keep_alive_zero</code>(独占 <code>/cmd_vel</code>，0.3s 单调时钟补零)。</li>
+      </ol>
+      <div class="callout callout-warn">
+        <strong>关键事实（隔离状态与无轮速反馈）</strong>：<code>scripts/nav_ctl/ros_network.py</code> 当前强制 <code>ROS_DOMAIN_ID=52</code>、<code>ROS_LOCALHOST_ONLY=1</code>，<strong>未建立向狗端底盘（域 42）的速度桥</strong>；且全栈没有任何轮速计/运控反馈订阅（<code>stack_manager.py</code> 明确标注“无独立轮速反馈，软件停机不替代硬件急停”），<code>velocity_smoother</code> 也运行在 <code>feedback: "OPEN_LOOP"</code> 模式。
+      </div>
+    </article>
+
+    <article class="panel">
+      <h3><span class="num">2</span>各模块之间最关键的依赖关系</h3>
+      <ul>
+        <li><strong>冷启动强门控依赖（<code>initial_pose_tf</code> 是全局枢纽）</strong>：<code>amcl</code> 虽然启动但 <code>tf_broadcast: false</code>。在用户通过 RViz 发送 <code>/initialpose</code> 且机器人保持静止 1.0s 让 <code>initial_pose_tf</code> 利用 <code>/livox/imu</code> 重力对齐并开始 10Hz 广播 <code>map → camera_init</code> 之前，整个 <code>map</code> 坐标树处于断开状态：<code>elevation_mapping_node</code> 无法查 <code>map ← camera_init</code> 与 <code>map ← livox_frame</code>，导致 <code>_last_t = None</code> 不发高程图 → <code>HeightObstacleLayer</code> 与 <code>HeightJumpCritic</code> 均不可用，导航无法就绪。</li>
+        <li><strong>时间戳透传链（点云时间戳决定全局新鲜度）</strong>：<code>FAST-LIVO2</code> 以节点当前墙钟写 <code>/cloud_registered.header.stamp</code> → <code>elevation_mapping_node</code> 融合成功后记录 <code>self._last_t = msg.header.stamp</code> 并在 10Hz <code>publish_map</code> 中原样写入 <code>GridMap.header.stamp</code> → <code>HeightObstacleLayer</code> 与 <code>HeightJumpCritic</code> 均要求 <code>now - stamp ≤ 1.0s</code>。一旦点云或 TF 卡死超过 1s，高程图即使继续以 10Hz 定时发布也会被下游判定过期并触发 <code>HeightJumpCritic</code> 的 <code>fail_flag = true</code> 硬停车。</li>
+        <li><strong>双 TF 几何约束（传感器原点 ≠ 点云坐标系）</strong>：<code>/cloud_registered</code> 位于 <code>camera_init</code>，但 <code>raw_elevation.launch.py</code> 显式指定 <code>sensor_frame: livox_frame</code>。<code>elevation_mapping_node</code> 必须同时查通 <code>map ← camera_init</code> 和 <code>map ← livox_frame</code>（经 <code>aft_mapped → base_link → line_frame → livox_frame</code> 三段静态 TF），再由 <code>sensor_frame_points()</code> 换算回物理雷达原点做射线可见性清理。</li>
+        <li><strong>速度重映射优先级依赖</strong>：<code>navigation2.launch.py</code> 的 <code>GroupAction/SetRemap</code> 必须先于 <code>nav2_bringup/navigation_launch.py</code> 的默认重映射生效，才把 <code>controller_server</code> 出口改到 <code>/command/cmd_twist</code>、把 <code>velocity_smoother</code> 出口改到 <code>/command/cmd_twist_smoothed</code>，从而确保 <code>keep_alive_zero</code> 独占 <code>/cmd_vel</code>（已被 <code>test_velocity_output_guard.py</code> 验证）。</li>
+      </ul>
+    </article>
+
+    <article class="panel">
+      <h3><span class="num">3</span>可能影响导航稳定性的真实架构问题</h3>
+      <ul>
+        <li><strong>FAST-LIVO2 普通启动的“源码/二进制错位”与高负载积压</strong>：<code>plans/START_HERE.md</code> 核查证实，<code>HeightObstacle</code> 默认走 <code>standard</code> 后端，运行的是 <code>ws_livox/install</code> 中<strong>旧版 4 线程二进制</strong>，但 symlink 了新参数（<code>filter_size_surf=0.15</code> + 30° TF）；11/23 室外实测旧安装平均帧耗时 <code>125.01 ms</code>（超出 100ms 周期），状态年龄漂移至 <code>11.79→57.76 s</code>。8 线程优化版仅在 <code>start_all_height_jump_timing.sh</code> 中启用，且硬绑定 <code>height_jump</code> 模式。</li>
+        <li><strong><code>nav_test.yaml</code> 存在未在 C++ 中生效的“幽灵参数”</strong>：YAML 中配置了 <code>pub_tf_freq: 100</code>、<code>imu_integrated_tf: true</code>、<code>scan_lidarframe_pub_en: true</code>，但 <code>LIVMapper.cpp</code> 并未读取这些参数；<code>camera_init → aft_mapped</code> 实际仅随 LiDAR 更新发布（~10 Hz），且 <code>odom/TF</code> 的 <code>header.stamp</code> 直接打 <code>node->get_clock()->now()</code>（发布墙钟），掩盖了真实扫描结束时间延迟。</li>
+        <li><strong>无用/悬空节点在后台消耗资源或产生告警</strong>：<code>livo_system</code> 固定拉起 <code>pointcloud_to_laserscan</code>（目标 <code>scan_level_frame</code>），但 <code>height_obstacle</code> 模式不启动 <code>scan_level_tf.py</code>，该帧不存在导致转换持续失败；同时 <code>nav2_bringup/localization_launch.py</code> 拉起的 <code>amcl</code>（<code>tf_broadcast: false</code>）订阅空 <code>/scan</code> 属于无效常驻节点。</li>
+        <li><strong><code>elevation_mapping_node</code> 单线程执行器与双消费者不一致</strong>：CuPy 节点使用 <code>SingleThreadedExecutor</code>，点云转换/GPU 融合与 10Hz 定时发布共享线程；下游 <code>HeightObstacleLayer</code>(10Hz, <code>0.05m</code> 细栅格+连续未知判障) 与 <code>HeightJumpCritic</code>(20Hz, <code>unknown_is_traversable: true</code>, 仅中心点) 各自独立订阅同一高程图，若出现单帧解析差异或临界高差抖动，会出现代价与硬拒边界不同步。</li>
+        <li><strong>域 42 狗端 <code>/joy</code> 断流未闭环 + 纯二值高程无坡度梯度</strong>：历史上在域 42 启动 <code>HeightObstacle READY</code> 时两次导致狗端本机收不到 <code>/joy</code>（怀疑涉及底层驱动/网络交互，尚未根治，因此目前隔离在域 52）；此外高程差采用 <code>0.30 m</code> 硬二值判断，<code>0.29 m</code> 与 <code>0.00 m</code> 无代价区分，临界高度易出现判定翻转。</li>
+      </ul>
+      <div class="callout callout-danger">
+        <strong>待实机复测项</strong>：8 线程优化版 LIO 与 <code>HeightObstacle</code> 组合全栈负载、域 52 到域 42 的隔离速度桥方案、以及狗端遥控接管连续性，均尚未完成实机闭环验收。
+      </div>
+    </article>
+
+    <article class="panel">
+      <h3><span class="num">4</span>仿真与实机之间存在的实现差异（代码可确认部分）</h3>
+      <ul>
+        <li><strong>时钟与看门狗机制</strong>：<code>navigation2.launch.py</code>、<code>navigation_draw_path.launch.py</code> 与 <code>raw_elevation.launch.py</code> 均暴露 <code>use_sim_time</code> 参数（实机默认 <code>false</code>，离线 bag 回放/仿真设 <code>true</code>）。<code>keep_zero.py</code> 刻意使用 <code>ClockType.STEADY_TIME</code> 单调时钟而非 ROS 时钟，因此仿真时钟冻结/暂停时 0.3s 补零看门狗仍会触发，而 <code>HeightJumpCritic</code> / <code>initial_pose_tf</code> 在 ROS 时钟倒退后会锁定故障或重置对齐。</li>
+        <li><strong>行为树与核心参数统一（刻意消除差异）</strong>：<code>navigation2.launch.py</code> 通过 <code>resolve_bt_xml_paths()</code> 解析包内相对路径，注释明确要求“仿真与真机使用完全相同的 BT XML 与 MPPI 核心参数”（<code>nav2_params_height_obstacle.yaml</code> 注释同述）。</li>
+        <li><strong>合成测试数据源 vs 真实传感器链</strong>：<code>raw_elevation.launch.py</code> 提供 <code>publish_test_cloud:=true</code> 开关，拉起 <code>synthetic_pointcloud_tf_publisher.py</code> 发布合成点云和 <code>map → base_link</code> TF，并将 <code>pointcloud_sensor_frame</code> 重写为 <code>base_link</code>（实机为 <code>livox_frame</code>，且需 <code>Livox → FAST-LIVO2 → initial_pose_tf</code> 三级链路）。</li>
+        <li><strong>离线验证形式</strong>：<code>MPPI_3dnavi/tests/</code> 与 <code>docs/archive/2026-10/optimization_and_offline_validation.md</code> 明确指出，仓库内“仿真/离线测试”主要指合成 GridMap、单元测试（GTest/pytest）、离线 bag 回放（域 <code>43</code>）和基准程序，不启动底盘运控。</li>
+      </ul>
+      <div class="callout callout-info">
+        <strong>无法从当前本机代码确认的内容（不猜测）</strong>：当前工作区（<code>wsnew</code>、<code>MPPI_3dnavi</code>、<code>elevation_map</code>）中<strong>未包含 Gazebo/Isaac 仿真启动文件、仿真器插件或四足轮腿动力学模型源码</strong>，因此无法核实外部仿真环境中的轮腿物理接触、IMU 噪声模型及底盘速度跟踪延迟与实机的具体差异；狗端域 42 运动控制器内部代码也不在本机仓库中。
+      </div>
+    </article>
+  </div>
+
+  <table class="status-table">
+    <thead>
+      <tr>
+        <th style="width:18%">模块 / 配置文件</th>
+        <th style="width:14%">当前状态</th>
+        <th style="width:16%">验证属性</th>
+        <th style="width:52%">实际角色与代码依据</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>height_obstacle</code> 模式<br><code>nav2_params_height_obstacle.yaml</code></td>
+        <td><span class="pill pill-active">主力启用</span></td>
+        <td><span class="pill pill-ver-real">实机/单测部分验证</span></td>
+        <td>桌面面板与 <code>start_all_height_obstacle.sh</code> 默认主力；当前运行在域 <code>52</code> 本机隔离，尚未接通域 42 底盘速度桥。</td>
+      </tr>
+      <tr>
+        <td><code>height_jump</code> &amp; <code>timing</code><br><code>nav2_params_height_jump.yaml</code></td>
+        <td><span class="pill pill-alt">备用 / 计时对照</span></td>
+        <td><span class="pill pill-ver-real">隔离回放 + 实机测试过</span></td>
+        <td>无 Costmap 障碍层，仅 <code>HeightJumpCritic</code> 二值过滤；<code>start_all_height_jump_timing.sh</code> 是目前唯一加载 8 线程优化版 LIO 的入口。</td>
+      </tr>
+      <tr>
+        <td><code>draw_path</code> 模式<br><code>custom_path_navigation</code></td>
+        <td><span class="pill pill-alt">备用交互模式</span></td>
+        <td><span class="pill pill-ver-code">集成单测已过</span></td>
+        <td><code>navigation_draw_path.launch.py</code> 启动 <code>custom_path_executor</code>，绕过 <code>bt_navigator</code>/<code>planner_server</code> 直接发 <code>/follow_path</code> Action。</td>
+      </tr>
+      <tr>
+        <td><code>2d</code> (<code>with_tf</code>)<br><code>2d_params.yaml</code> / <code>scan_level_tf.py</code></td>
+        <td><span class="pill pill-legacy">默认禁用</span></td>
+        <td><span class="pill pill-ver-unv">未完成冷启动验收</span></td>
+        <td><code>nav_ctl/models.py</code> 设 <code>enabled_for_field=False</code>，需显式 <code>--allow-unvalidated-2d</code>；仅此模式启动 <code>scan_level_tf.py</code>。</td>
+      </tr>
+      <tr>
+        <td><code>amcl</code> / <code>pcl_to_scan</code> / <code>smoother_server</code> / <code>waypoint_follower</code></td>
+        <td><span class="pill pill-legacy">随栈拉起但未主用</span></td>
+        <td><span class="pill pill-ver-code">静态代码确认</span></td>
+        <td><code>amcl</code> <code>tf_broadcast: false</code> 且无有效 <code>/scan</code> TF；<code>pcl_to_scan</code> 目标 <code>scan_level_frame</code> 缺失；<code>smoother/waypoint</code> 未被安全 BT 调用。</td>
+      </tr>
+      <tr>
+        <td><code>lidar_localization_ros2</code> / <code>livox_3d_detector</code> / <code>ndt_omp_ros2</code></td>
+        <td><span class="pill pill-legacy">历史/独立包(未接入)</span></td>
+        <td><span class="pill pill-ver-code">静态代码确认</span></td>
+        <td>位于 <code>wsnew/ws_livox/src/</code>，未出现在 <code>start_livo.sh</code>、<code>nav_ctl</code> 或 <code>MPPI_3dnavi</code> 任何当前启动链路中。</td>
+      </tr>
+    </tbody>
+  </table>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const COLORS = {
+    perc: { stroke: '#0284c7', fill: '#e0f2fe', badge: '#0369a1', label: '感知' },
+    loc:  { stroke: '#7c3aed', fill: '#ede9fe', badge: '#6d28d9', label: '定位 / TF' },
+    map:  { stroke: '#059669', fill: '#d1fae5', badge: '#047857', label: '建图 / Costmap' },
+    plan: { stroke: '#d97706', fill: '#fef3c7', badge: '#b45309', label: '规划 / MPPI' },
+    dec:  { stroke: '#dc2626', fill: '#fee2e2', badge: '#b91c1c', label: '决策 / 安全管控' },
+    ctrl: { stroke: '#0f766e', fill: '#ccfbf1', badge: '#115e59', label: '控制 / 速度链' },
+    leg:  { stroke: '#64748b', fill: '#f1f5f9', badge: '#475569', label: '备用 / 遗留' }
+  };
+
+  // Shared detailed metadata dictionary (traceable to exact source files, functions, parameters)
+  const META = {
+    livox_hw: {
+      title: 'Livox MID-360 激光雷达 + 内置 IMU',
+      domain: 'perc', status: 'active', verify: 'real',
+      summary: '物理传感器源。雷达前倾 +30° 安装在车体前方 x=+0.535m, z=+0.310m 处，经以太网 192.168.1.5 接入主机。',
+      sources: [
+        '/home/nvidia/wsnew/ws_livox/src/livox_ros_driver2/config/MID360_config.json',
+        '/home/nvidia/wsnew/ws_livox/src/FAST-LIVO2-master/launch/nav_test.py#L171-L238'
+      ],
+      io: { '输出': 'UDP 原始扫描点云 (10 Hz) + 内置 IMU 原始数据' },
+      params: { '安装平移(base→line)': '[+0.535, 0, +0.310] m', '安装俯仰(line→livox)': '+30° (+0.5236 rad)', '主机网卡IP': '192.168.1.5 (eno1)' },
+      jumps: [{ fig: 'fig4', id: 'f4_tf_livox', label: '在 Fig 4 查看外参 TF' }]
+    },
+    livox_driver: {
+      title: 'livox_lidar_publisher (livox_ros_driver2)',
+      domain: 'perc', status: 'active', verify: 'real',
+      summary: '在 tmux livo_system Pane 0 启动，发布 Livox 自定义格式点云与原始 IMU，使用主机系统时间。',
+      sources: [
+        '/home/nvidia/wsnew/ws_livox/src/livox_ros_driver2/launch_ROS2/msg_MID360_launch.py',
+        '/home/nvidia/wsnew/start&close_script/start_livo.sh#L23-L29'
+      ],
+      io: { '发布 Topic': '/livox/lidar (CustomMsg, 10 Hz, frame: livox_frame)\n/livox/imu (sensor_msgs/Imu, frame: livox_frame)' },
+      params: { 'xfer_format': '1 (Livox CustomMsg)', 'publish_freq': '10.0 Hz', 'frame_id': 'livox_frame', 'use_system_time': '1' },
+      jumps: [{ fig: 'fig4', id: 'f4_n_livox', label: '在 Fig 4 查看通信节点' }]
+    },
+    fast_livo: {
+      title: 'laserMapping (FAST-LIVO2 LIO)',
+      domain: 'loc', status: 'active', verify: 'real',
+      summary: '在 tmux livo_system Pane 1 启动。关闭图像(img_en=0)，仅运行 LiDAR+IMU 紧耦合里程计(ESIKF + 体素平面地图)，同时由 nav_test.py 启动 3 个 static_transform_publisher。注意：普通入口运行 ws_livox/install 旧 4 线程二进制；仅 timing 入口加载 8 线程优化版。',
+      sources: [
+        '/home/nvidia/wsnew/ws_livox/src/FAST-LIVO2-master/launch/nav_test.py',
+        '/home/nvidia/wsnew/ws_livox/src/FAST-LIVO2-master/config/nav_test.yaml',
+        '/home/nvidia/wsnew/ws_livox/src/FAST-LIVO2-master/src/LIVMapper.cpp#L321-L337,L1533-L1695'
+      ],
+      io: {
+        '订阅': '/livox/lidar, /livox/imu',
+        '发布 Topic': '/aft_mapped_to_init (Odometry, ~10Hz)\n/cloud_registered (PointCloud2, frame: camera_init)\n/cloud_effected, /path (限长降频)',
+        '发布 TF': 'camera_init → aft_mapped (随扫描更新, 墙钟戳)\n静态 TF: aft_mapped→base_link→line_frame→livox_frame'
+      },
+      params: {
+        'img_en / lidar_en / imu_en': '0 / 1 / true',
+        'filter_size_surf / blind': '0.15 m / 0.4 m',
+        'voxel_size / max_layer': '0.5 m / 2',
+        'YAML 未生效项': 'pub_tf_freq:100, imu_integrated_tf:true 未在 LIVMapper.cpp 读取',
+        '实测耗时(旧版 vs 003)': '旧版室外均 125.01ms(积压); 8线程优化版隔离回放均 60.82ms / P95 74.30ms'
+      },
+      jumps: [{ fig: 'fig2', id: 'f2_life_livo', label: '在 Fig 2 查看异步更新' }, { fig: 'fig4', id: 'f4_tf_aft', label: '在 Fig 4 查看 TF 链' }]
+    },
+    initial_pose_tf: {
+      title: 'initial_pose_tf (重力对齐 map→camera_init)',
+      domain: 'loc', status: 'active', verify: 'code',
+      summary: '运行在导航 tmux Pane 2，替代 AMCL 成为 map → camera_init 的唯一 TF 发布者。收到 RViz /initialpose 后，验证机器人保持静止 1.0s，利用 /livox/imu 测量重力方向并结合 TF 构建重力对齐刚体变换，之后 10 Hz 持续广播固定变换。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/nodes/initial_pose_tf.py',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/nodes/initial_pose_alignment.py'
+      ],
+      io: {
+        '订阅': '/initialpose (PoseWithCovarianceStamped)\n/livox/imu (Imu, SensorDataQoS)',
+        '查询 TF': 'camera_init → base_link, camera_init → livox_frame',
+        '发布 TF': 'map → camera_init (10 Hz, 初始化前不发布)',
+        'Service': '~/reset (std_srvs/Trigger)'
+      },
+      params: {
+        'window_seconds / min_samples': '1.0 s / 20',
+        'max_gyro / max_acc_cv': '0.08 rad/s / 0.03',
+        'max_translation / max_rotation': '0.02 m / 2.0 deg',
+        '时钟保护': 'ROS 时钟倒退或 IMU 时间倒退 >0.1s 自动清空对齐'
+      },
+      jumps: [{ fig: 'fig2', id: 'f2_init', label: '在 Fig 2 查看冷启动门控' }, { fig: 'fig4', id: 'f4_tf_cam', label: '在 Fig 4 查看 TF 树' }]
+    },
+    elevation_node: {
+      title: 'elevation_mapping_node (CuPy GPU 原始高程建图)',
+      domain: 'map', status: 'active', verify: 'real',
+      summary: '运行在独立 Docker 容器 elevation_env 中（SingleThreadedExecutor）。关闭神经可通行性、关闭漂移补偿、关闭平滑补洞插件，只做原始高程与方差融合。显式区分点云坐标帧(camera_init)与物理传感器原点(livox_frame)。',
+      sources: [
+        '/home/nvidia/elevation_map/src/elevation_mapping_cupy/elevation_mapping_cupy/launch/raw_elevation.launch.py',
+        '/home/nvidia/elevation_map/src/elevation_mapping_cupy/elevation_mapping_cupy/elevation_mapping_cupy/elevation_mapping_node.py',
+        '/home/nvidia/elevation_map/src/elevation_mapping_cupy/elevation_mapping_cupy/config/setups/raw/elevation.yaml',
+        '/home/nvidia/elevation_map/src/elevation_mapping_cupy/elevation_mapping_cupy/config/core/core_param.yaml'
+      ],
+      io: {
+        '订阅': '/cloud_registered (PointCloud2, BEST_EFFORT, sensor_data QoS)',
+        '查询 TF': 'map←camera_init, map←livox_frame (max_tf_age=0.2s), map←base_link (10Hz)',
+        '发布': '/elevation_mapping_node/elevation_map (GridMap, 10Hz, layers:[elevation, variance])',
+        'Service': '/elevation_mapping_cupy/{clear_map, save_map, load_map, masked_replace}'
+      },
+      params: {
+        'map_length / resolution': '7.0 m × 7.0 m / 0.10 m',
+        'enable_traversability / drift_comp': 'false / false (plugins.yaml 为空)',
+        'enable_visibility_cleanup / edge_sharpen': 'true / true',
+        'header.stamp 语义': '透传最近成功融合点云的 _last_t，用于下游过期检测'
+      },
+      jumps: [{ fig: 'fig2', id: 'f2_life_elev', label: '在 Fig 2 查看时序' }, { fig: 'fig4', id: 'f4_n_elev', label: '在 Fig 4 查看通信' }]
+    },
+    map_server: {
+      title: 'map_server (静态 2D 栅格先验地图)',
+      domain: 'map', status: 'active', verify: 'code',
+      summary: '加载在 nav2_container 内，由 lifecycle_manager_localization 管理。默认加载 pcb_map222.yaml，向 global_costmap 的 StaticLayer 提供静态占用栅格。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/launch/navigation2.launch.py#L75',
+        '/opt/ros/humble/share/nav2_bringup/launch/localization_launch.py#L149-L154'
+      ],
+      io: { '发布': '/map (nav_msgs/OccupancyGrid, TransientLocal)' },
+      params: { '默认地图': 'fishbot_navigation2/maps/pcb_map222.yaml', 'frame_id': 'map' }
+    },
+    global_costmap_planner: {
+      title: 'planner_server + global_costmap (NavfnPlanner)',
+      domain: 'plan', status: 'active', verify: 'code',
+      summary: '运行在 nav2_container 中。global_costmap (2Hz, 0.05m) 叠加 StaticLayer + HeightObstacleLayer(仅已知高差≥0.30m, 关闭未知聚类) + InflationLayer(0.85m, scaling=5.0)。NavfnPlanner (Dijkstra, use_astar=false, allow_unknown=true) 计算全局路径。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/nav2_params_height_obstacle.yaml#L280-L340',
+        '/home/nvidia/MPPI_3dnavi/src/height_obstacle_layer/src/height_obstacle_layer.cpp'
+      ],
+      io: {
+        'Action Server': '/compute_path_to_pose, /compute_path_through_poses',
+        'Service': '/global_costmap/clear_entirely_global_costmap',
+        '订阅': '/map, /elevation_mapping_node/elevation_map',
+        '发布': '/plan (nav_msgs/Path), /global_costmap/costmap (2Hz)'
+      },
+      params: {
+        'plugins': '[static_layer, height_obstacle_layer, inflation_layer]',
+        'unknown_cluster_min_neighbors': '0 (全局层不将未知区标障)',
+        'inflation_radius / scaling': '0.85 m / 5.0',
+        'Navfn tolerance / use_astar': '0.5 m / false (Dijkstra)'
+      },
+      jumps: [{ fig: 'fig2', id: 'f2_plan', label: '在 Fig 2 查看规划调用' }]
+    },
+    local_costmap: {
+      title: 'local_costmap (HeightObstacleLayer + InflationLayer)',
+      domain: 'map', status: 'active', verify: 'real',
+      summary: '隶属于 controller_server 的 7×7m 滚动局部代价地图(10Hz, 0.05m)。HeightObstacleLayer 对高程图做 3×3 采样：已知高差≥0.30m 或 图内连续未知≥5格(起步 0.65m 固定圈豁免) 写入 254 致命障碍并栅格化到细网格；再经 InflationLayer 按 1.2×0.9m 足迹膨胀 0.82m。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/height_obstacle_layer/src/height_obstacle_layer.cpp',
+        '/home/nvidia/MPPI_3dnavi/src/height_obstacle_layer/include/height_obstacle_layer/neighborhood_sampler.hpp',
+        '/home/nvidia/MPPI_3dnavi/src/height_obstacle_layer/include/height_obstacle_layer/height_difference.hpp',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/nav2_params_height_obstacle.yaml#L244-L278'
+      ],
+      io: {
+        '订阅': '/elevation_mapping_node/elevation_map (SensorDataQoS depth=1)',
+        '发布': '/local_costmap/costmap (10Hz), /height_obstacle_layer/height_difference_map (调试)',
+        'Service': '/local_costmap/clear_entirely_local_costmap'
+      },
+      params: {
+        'footprint': '[[0.6,0.45],[0.6,-0.45],[-0.6,-0.45],[-0.6,0.45]] (r_in=0.45m, r_circ=0.75m)',
+        'jump_radius / max_height_jump': '0.10 m / 0.30 m',
+        'unknown_cluster_min_neighbors': '5 (起步 0.65 m 内豁免)',
+        'rasterize_obstacle_cells': 'true (0.10m 高程格投影到 0.05m 细格)',
+        'inflation_radius / scaling': '0.82 m / 3.2 (d=0.75m 时 cost=96)'
+      },
+      jumps: [{ fig: 'fig3', id: 'f3_cost_critic', label: '在 Fig 3 查看 CostCritic 消费' }]
+    },
+    bt_navigator: {
+      title: 'bt_navigator (极简安全行为树)',
+      domain: 'dec', status: 'active', verify: 'code',
+      summary: '接收 /navigate_to_pose 与 /navigate_through_poses Action。加载自定义极简安全 BT XML：2 Hz 校验 IsPathValid + 5 s 路径过期刷新；失败时仅允许单层静止恢复（清本地/全局代价图 + Wait 3s，最多重试 1 次），彻底移除绕过 MPPI 的盲 Spin 与盲 BackUp。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/bt/navigate_to_pose_simple_safe.xml',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/bt/navigate_through_poses_simple_safe.xml',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/launch/navigation2.launch.py#L17-L51'
+      ],
+      io: {
+        'Action Server': '/navigate_to_pose, /navigate_through_poses',
+        'Action Client': '/compute_path_to_pose, /follow_path, /wait',
+        'Service Client': 'global/local_costmap/clear_entirely_*_costmap, /is_path_valid',
+        '订阅': '/aft_mapped_to_init (odom_topic)'
+      },
+      params: { 'bt_loop_duration': '10 ms (100 Hz tick)', 'IsPathValid 频率': '2.0 Hz (RateController)', 'PathExpiringTimer': '5 s', 'NavigateRecovery retries': '1 次' },
+      jumps: [{ fig: 'fig2', id: 'f2_life_bt', label: '在 Fig 2 查看任务编排时序' }]
+    },
+    behavior_server: {
+      title: 'behavior_server (仅加载静止 Wait)',
+      domain: 'dec', status: 'active', verify: 'code',
+      summary: '在 HeightObstacle 配置中刻意仅启用 behavior_plugins: ["wait"]，从结构上杜绝 Spin/BackUp 等不经 MPPI 和高程保护的盲运动入口。',
+      sources: ['/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/nav2_params_height_obstacle.yaml#L352-L368'],
+      io: { 'Action Server': '/wait (nav2_msgs/action/Wait)' },
+      params: { 'behavior_plugins': '["wait"] (nav2_behaviors/Wait)', 'cycle_frequency': '10.0 Hz' },
+      jumps: [{ fig: 'fig2', id: 'f2_rec_wait', label: '在 Fig 2 查看安全恢复' }]
+    },
+    controller_mppi: {
+      title: 'controller_server (MPPIController + 双高程防线)',
+      domain: 'plan', status: 'active', verify: 'real',
+      summary: '以 20 Hz 执行 FollowPath 控制循环。内部含 local_costmap、AntiPatrolProgressChecker、SimpleGoalChecker 与 nav2_mppi_controller::MPPIController。MPPI 采样 1000×45 轨迹，经 9 个 Critics（含足迹级 CostCritic 与断流/越界硬保护 HeightJumpCritic）优化控制序列。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/nav2_params_height_obstacle.yaml#L111-L242',
+        '/opt/ros/humble/include/nav2_mppi_controller/controller.hpp',
+        '/opt/ros/humble/include/nav2_mppi_controller/optimizer.hpp',
+        '/home/nvidia/MPPI_3dnavi/src/height_jump_mppi_critic/src/height_jump_critic.cpp',
+        '/home/nvidia/MPPI_3dnavi/src/height_obstacle_layer/src/anti_patrol_progress_checker.cpp'
+      ],
+      io: {
+        'Action Server': '/follow_path',
+        '订阅': '/aft_mapped_to_init (速度状态), /elevation_mapping_node/elevation_map (HeightJumpCritic & local_costmap)',
+        '发布': '/command/cmd_twist (经 SetRemap), /trajectories (MarkerArray)'
+      },
+      params: {
+        'controller_frequency / failure_tolerance': '20.0 Hz / 0.3 s',
+        'batch_size × time_steps × model_dt': '1000 × 45 × 0.05 s (前瞻 2.25 s)',
+        'vx / wz 限制': '[-0.20, 0.60] m/s, [-1.0, 1.0] rad/s (DiffDrive)',
+        'AntiPatrolProgressChecker': '6.0s 需移 0.25m; 8.5s 需探新 >0.60m',
+        'SimpleGoalChecker': 'xy ≤ 0.20 m, yaw ≤ 0.15 rad (stateful)'
+      },
+      jumps: [{ fig: 'fig3', id: 'f3_ctrl_entry', label: '跳至 Fig 3 查看 MPPI 内部全流程' }]
+    },
+    height_jump_critic: {
+      title: 'HeightJumpCritic (MPPI 高程硬保护插件)',
+      domain: 'dec', status: 'active', verify: 'real',
+      summary: '通过 pluginlib 注册为 mppi::critics::CriticFunction。在 HeightObstacle 模式下设 unknown_is_traversable: true，将未知区悬崖交由足迹级 HeightObstacleLayer，自身承担高程图缺失/过期(>1.0s)/时钟倒退/TF 非平面/全轨迹越界或高差≥0.30m 时的即时 fail_flag=true 硬停保护。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/height_jump_mppi_critic/src/height_jump_critic.cpp',
+        '/home/nvidia/MPPI_3dnavi/src/height_jump_mppi_critic/include/height_jump_mppi_critic/evaluator.hpp',
+        '/home/nvidia/MPPI_3dnavi/src/height_jump_mppi_critic/src/terrain_map.cpp',
+        '/home/nvidia/MPPI_3dnavi/src/height_jump_mppi_critic/critics.xml'
+      ],
+      io: {
+        '订阅': '/elevation_mapping_node/elevation_map (SensorDataQoS depth=1)',
+        '输出': '单条不合规轨迹 costs(k) += 1e6；地图异常/全拒则 data.fail_flag = true'
+      },
+      params: {
+        'jump_radius / max_height_jump': '0.10 m / 0.30 m',
+        'map_timeout': '1.0 s (同时检查消息观测年龄与 steady 接收间隔)',
+        'unknown_is_traversable': 'true (在 HeightObstacle 模式)',
+        'TF 平面校验': '|roll| ≤ 1e-3 && |pitch| ≤ 1e-3 (重力对齐检查)'
+      },
+      jumps: [{ fig: 'fig3', id: 'f3_hj_critic', label: '在 Fig 3 查看评分细节' }]
+    },
+    velocity_smoother: {
+      title: 'velocity_smoother (速度加速度限幅平滑)',
+      domain: 'ctrl', status: 'active', verify: 'real',
+      summary: '运行在 nav2_container 内，经 SetRemap 订阅 /command/cmd_twist，以 20 Hz 按加减速度约束平滑输出到 /command/cmd_twist_smoothed。输入超时 0.3s 后按 max_decel 逐步减速归零。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/nav2_params_height_obstacle.yaml#L385-L398',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/launch/navigation2.launch.py#L78-L84',
+        '/home/nvidia/MPPI_3dnavi/tests/test_velocity_output_guard.py'
+      ],
+      io: {
+        '订阅': '/command/cmd_twist (Twist)',
+        '发布': '/command/cmd_twist_smoothed (Twist, 20 Hz)'
+      },
+      params: {
+        'feedback': 'OPEN_LOOP (未接入轮速闭环)',
+        'max_velocity / min_velocity': '[0.60, 0.0, 1.0] / [-0.20, 0.0, -1.0]',
+        'max_accel / max_decel': '[1.0, 0.0, 1.2] / [-1.0, 0.0, -1.2]',
+        'velocity_timeout': '0.3 s'
+      }
+    },
+    keep_zero: {
+      title: 'keep_alive_zero (keep_zero.py · 唯一 /cmd_vel 出口)',
+      domain: 'ctrl', status: 'active', verify: 'real',
+      summary: '独立运行在导航 tmux Pane 1，是全系统 /cmd_vel 的唯一允许发布者（nav_ctl 就绪门禁强制校验）。收到有限值平滑速度立即转发；使用 STEADY_TIME 单调时钟，超时 0.3s 无有效输入则 20 Hz 持续补零；自动过滤 NaN/Inf。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/nodes/keep_zero.py',
+        '/home/nvidia/MPPI_3dnavi/scripts/nav_ctl/models.py#L96'
+      ],
+      io: {
+        '订阅': '/command/cmd_twist_smoothed (Twist, depth=1)',
+        '发布': '/cmd_vel (Twist, depth=1, 仅本机域 52)'
+      },
+      params: { '看门狗时钟': 'ClockType.STEADY_TIME (不受 ROS 时钟冻结影响)', '超时阈值 / 补零频率': '0.3 s / 20 Hz (0.05s timer)' },
+      jumps: [{ fig: 'fig2', id: 'f2_life_vel', label: '在 Fig 2 查看停机补零' }]
+    },
+    chassis_iso: {
+      title: '底盘运动执行与物理闭环 [当前域 52 隔离]',
+      domain: 'ctrl', status: 'isolated', verify: 'unverified',
+      summary: '2026-12-15 起导航全栈已强制隔离至 ROS_DOMAIN_ID=52, ROS_LOCALHOST_ONLY=1，与狗端底盘域 42 物理断开（无速度桥），避免域 42 下狗端 /joy 断流风险。物理连接恢复后，/cmd_vel 驱动底盘运动，再由雷达与 IMU 观测形成物理闭环。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/scripts/nav_ctl/ros_network.py',
+        '/home/nvidia/wsnew/plans/START_HERE.md#L7-L19',
+        '/home/nvidia/MPPI_3dnavi/scripts/nav_ctl/stack_manager.py#L791-L793'
+      ],
+      io: { '隔离边界': 'Jetson 域 52 (/cmd_vel 仅本机回环) ✕ 狗端域 42 (无桥接, 无轮速反馈)' },
+      params: { 'NAVIGATION_NETWORK': 'domain=52, rmw_cyclonedds_cpp, localhost_only=1' }
+    },
+    nav_ctl: {
+      title: 'nav_ctl / 桌面控制面板 (生命周期与安全停控仲裁)',
+      domain: 'dec', status: 'active', verify: 'real',
+      summary: '所有 start_all_*.sh / navigation.sh 的统一后端。负责单调 stop_epoch 仲裁、资源实例 token 认领、4 阶段受控启动（LIVO 2s+2s → Elevation 容器独占启动 → Nav2 tmux → 60s 就绪门禁校验 5 生命周期节点 + 传感器话题 + 唯一 /cmd_vel），以及停机时先封口生命周期、取消 Goal、观测连续零速再拆栈。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/scripts/nav_ctl/stack_manager.py',
+        '/home/nvidia/MPPI_3dnavi/scripts/nav_ctl/models.py',
+        '/home/nvidia/MPPI_3dnavi/scripts/lib/start_height_stack.bash'
+      ],
+      io: {
+        '就绪校验节点': 'controller_server, planner_server, behavior_server, bt_navigator, velocity_smoother',
+        '就绪校验话题': '/aft_mapped_to_init (≤0.8s), /elevation_mapping_node/elevation_map (≤1.0s), /local_costmap/costmap (≤1.5s)'
+      },
+      params: { 'LIVO_WAIT / ELEV_WAIT': '5 s / 5 s', 'readiness_timeout': '60 s', 'EXPECTED_CMD_VEL_PUBLISHER': '/keep_alive_zero' }
+    },
+    rviz_op: {
+      title: 'RViz2 + 操作员交互入口',
+      domain: 'perc', status: 'active', verify: 'real',
+      summary: '在导航 tmux Pane 0 随 navigation2.launch.py 启动，并伴随 navigation_footprint_publisher 发布简化机器人方框 URDF。用于发送 2D Pose Estimate (/initialpose) 与 2D Goal Pose (/goal_pose → NavigateToPose Action)。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/launch/navigation2.launch.py#L99-L119',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/rviz/navigation.rviz'
+      ],
+      io: {
+        '发布': '/initialpose (PoseWithCovarianceStamped), /goal_pose (PoseStamped)',
+        'Action Client': '/navigate_to_pose (Nav2 RViz Panel)',
+        '订阅显示': '/local_costmap/costmap, /global_costmap/costmap, /plan, /trajectories, /elevation_mapping_node/elevation_map, /height_obstacle_layer/height_difference_map'
+      },
+      params: { 'Fixed Frame': 'map' }
+    },
+    // Alternate & Legacy modules
+    custom_path: {
+      title: '[备用] custom_path_executor (手绘路径直连 FollowPath)',
+      domain: 'leg', status: 'alt', verify: 'code',
+      summary: '仅在 ./scripts/navigation.sh start draw 启动（navigation_draw_path.launch.py）。用户在 RViz 用 DrawFollowPath 插件手绘曲线，经滤波与 0.05m 等距重采样，校验起点距 base_link ≤0.5m 后，直接绕过 bt_navigator 和 planner_server 向 /follow_path 发 Action。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/launch/navigation_draw_path.launch.py',
+        '/home/nvidia/MPPI_3dnavi/src/custom_path_navigation/src/path_executor.cpp',
+        '/home/nvidia/MPPI_3dnavi/src/custom_path_navigation/README.md'
+      ],
+      io: { '发布预览': '/custom_path/preview_path, /custom_path/preview_marker, /custom_path/status', 'Action Client': '/follow_path (直连 controller_server)' },
+      params: { '最小路径长度': '0.20 m', '重采样间距': '0.05 m', '起点最大偏差': '0.50 m' }
+    },
+    pcl_to_scan: {
+      title: '[遗留/悬空] pointcloud_to_laserscan (livo_system Pane 2)',
+      domain: 'leg', status: 'legacy', verify: 'code',
+      summary: '虽然随 livo_system 一起启动并订阅 /cloud_registered，试图转到 target_frame: scan_level_frame 发布 /scan，但在 HeightObstacle 和 HeightJump 模式下并不启动 scan_level_tf.py，且 Costmap 不订阅 /scan；仅在默认禁用的 2D (with_tf) 模式才有用。',
+      sources: [
+        '/home/nvidia/wsnew/start&close_script/start_livo.sh#L50-L61',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/launch/pcl_to_scan.launch.py'
+      ],
+      io: { '订阅': '/cloud_registered', '发布': '/scan (因缺 scan_level_frame 在 2.5D 模式失效)' },
+      params: { 'target_frame': 'scan_level_frame', 'min_height / max_height': '-0.2 m / 1.0 m', 'range': '0.15 ~ 6.0 m' }
+    },
+    amcl_legacy: {
+      title: '[常驻但禁用 TF] amcl + smoother_server + waypoint_follower',
+      domain: 'leg', status: 'legacy', verify: 'code',
+      summary: '由标准 nav2_bringup/bringup_launch.py 一并加载进 nav2_container。但 amcl 配置 tf_broadcast: false 不广播 TF；smoother_server 和 waypoint_follower 未被极简安全行为树调用。',
+      sources: [
+        '/opt/ros/humble/share/nav2_bringup/launch/localization_launch.py',
+        '/opt/ros/humble/share/nav2_bringup/launch/navigation_launch.py',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/nav2_params_height_obstacle.yaml#L1-L40,L342-L384'
+      ],
+      io: { 'amcl': '订阅 /scan，tf_broadcast=false', 'smoother/waypoint': '处于 active 生命周期但默认导航路径不调用' },
+      params: { 'amcl.tf_broadcast': 'false', 'amcl.odom_frame_id': 'camera_init' }
+    },
+    wsnew_unused: {
+      title: '[未接入] wsnew 其他包 (lidar_localization_ros2 / livox_3d_detector 等)',
+      domain: 'leg', status: 'legacy', verify: 'code',
+      summary: '存在于 /home/nvidia/wsnew/ws_livox/src/，包括基于先验点云地图的 NDT 定位包 lidar_localization_ros2 与点云聚类避障 livox_3d_detector，但均未接入当前 MPPI_3dnavi 主力运行链。',
+      sources: [
+        '/home/nvidia/wsnew/ws_livox/src/lidar_localization_ros2',
+        '/home/nvidia/wsnew/ws_livox/src/livox_3d_detector/src/obstacle_avoidance_node.cpp'
+      ],
+      io: { '状态': '独立研究/历史包，不在 start_livo.sh 或 nav_ctl 进程树内' },
+      params: { '注意': '严禁把 lidar_localization_ros2 的 overlay 布局混套到 fast_livo' }
+    },
+    // Figure 3 MPPI internal stages
+    f3_inputs: {
+      title: 'MPPI 周期输入状态集合',
+      domain: 'perc', status: 'active', verify: 'code',
+      summary: 'controller_server 在每个 50 ms (20 Hz) 周期从 TF、里程计和 Planner 收集输入并传入 MPPIController::computeVelocityCommands(robot_pose, robot_speed, goal_checker)。',
+      sources: [
+        '/opt/ros/humble/include/nav2_mppi_controller/controller.hpp#L86-L90',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/nav2_params_height_obstacle.yaml#L111-L144'
+      ],
+      io: {
+        'robot_pose': 'TF lookup(map → base_link), transform_tolerance=0.2s',
+        'robot_speed': '来自 /aft_mapped_to_init (odom_topic)',
+        'global_plan': 'setPlan() 缓存的 NavfnPlanner 全局路径',
+        'local_costmap': 'Costmap2DROS 共享指针 (7×7m, 0.05m)'
+      },
+      params: { 'controller_frequency': '20.0 Hz (50 ms/周期)', 'reset_period': '1.0 s' }
+    },
+    f3_path_handler: {
+      title: 'PathHandler::transformPath() 局部路径裁剪与坐标变换',
+      domain: 'plan', status: 'active', verify: 'code',
+      summary: '把全局路径转换到 local_costmap 全局坐标系(map)，按 prune_distance=1.7m 裁掉机器人身后已走过的路径点，并截取落在局部代价地图窗口内的前瞻路径段。',
+      sources: ['/opt/ros/humble/include/nav2_mppi_controller/tools/path_handler.hpp#L84-L133'],
+      io: { '输入': 'global_plan_, robot_pose', '输出': 'transformed_plan (nav_msgs::Path → models::Path)' },
+      params: { 'prune_distance': '1.7 m', 'transform_tolerance': '0.1 s', 'enforce_path_inversion': 'false (默认)' }
+    },
+    f3_prepare_noise: {
+      title: 'Optimizer::prepare() + NoiseGenerator 噪声控制序列采样',
+      domain: 'plan', status: 'active', verify: 'code',
+      summary: '以机器人当前位姿/速度和上一周期移位后的最优控制序列 control_sequence_ 为中心，叠加高斯随机扰动生成 batch_size=1000 组、长度为 time_steps=45 的候选控制序列 (state_.cvx, state_.cwz)。',
+      sources: ['/opt/ros/humble/include/nav2_mppi_controller/optimizer.hpp#L132-L163'],
+      io: { '输入': 'control_sequence_ (上周期 warm-start), robot_pose, robot_speed', '输出': 'models::State (1000 × 45 控制量张量)' },
+      params: {
+        'batch_size / time_steps / model_dt': '1000 / 45 / 0.05 s (前瞻 2.25 s)',
+        'vx_std / vy_std / wz_std': '0.20 m/s / 0.0 / 0.30 rad/s',
+        'vx_min..vx_max': '-0.20 ~ +0.60 m/s',
+        'wz_min..wz_max': '-1.0 ~ +1.0 rad/s',
+        'iteration_count': '1 次/周期'
+      }
+    },
+    f3_motion_model: {
+      title: 'DiffDriveMotionModel::predict() + integrateStateVelocities()',
+      domain: 'plan', status: 'active', verify: 'code',
+      summary: '非全向差速运动模型(isHolonomic()=false, vy=0)。先由控制量预测各时间步速度，再按 dt=0.05s 前向欧拉积分得到 1000 条完整二维候选轨迹位姿 (x, y, yaws)，形状均为 [1000, 45]。',
+      sources: [
+        '/opt/ros/humble/include/nav2_mppi_controller/motion_models.hpp#L54-L67,L134-L150',
+        '/opt/ros/humble/include/nav2_mppi_controller/optimizer.hpp#L169-L191'
+      ],
+      io: { '输入': 'models::State (cvx, cwz, 初始位姿与速度)', '输出': 'generated_trajectories_ (x, y, yaws: 1000×45 xt::xtensor)' },
+      params: { 'motion_model': '"DiffDrive"', '最大前瞻距离': '0.60 m/s × 2.25 s = 1.35 m' }
+    },
+    f3_critics_motion: {
+      title: 'CriticManager · 7 项运动与路径跟踪 Critics (顺序执行 1~7)',
+      domain: 'plan', status: 'active', verify: 'code',
+      summary: '按 YAML 列表顺序向共享张量 CriticData.costs (长度 1000) 累加代价：先处理运动边界、终点逼近、朝向对齐、路径贴合与前进偏好。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/nav2_params_height_obstacle.yaml#L177-L219',
+        '/opt/ros/humble/include/nav2_mppi_controller/critic_data.hpp'
+      ],
+      io: { '输入': 'CriticData {state, trajectories, path, costs, model_dt, goal_checker}', '输出': '累加到 costs (xt::xtensor<float,1>[1000])' },
+      params: {
+        '1. ConstraintCritic': 'w=4.0, p=1 (速度越界软约束)',
+        '2. GoalCritic': 'w=8.0, thresh=1.2m',
+        '3. GoalAngleCritic': 'w=3.5, thresh=0.35m',
+        '4. PathAlignCritic': 'w=8.0, step=3, max_occ=0.05, offset=10',
+        '5. PathFollowCritic': 'w=10.0, offset=5, thresh=0.5m',
+        '6. PathAngleCritic': 'w=4.0, max_angle=0.785rad, forward_pref=true',
+        '7. PreferForwardCritic': 'w=5.0, thresh=0.5m'
+      }
+    },
+    f3_cost_critic: {
+      title: '8. CostCritic (足迹级 2.5D 高程障碍 + 连续膨胀代价)',
+      domain: 'map', status: 'active', verify: 'real',
+      summary: '消费 local_costmap (由 HeightObstacleLayer + InflationLayer 生成)。逐条逐点查中心代价：≥96 (外接圆 r=0.75m 临界值) 时调用 FootprintCollisionChecker 检测 1.2×0.9m 矩形足迹是否触碰 254 致命格。碰撞则 +1e6，未碰撞则在膨胀区内叠加连续排斥与 critical_cost。',
+      sources: [
+        '/opt/ros/humble/include/nav2_mppi_controller/critics/cost_critic.hpp',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/nav2_params_height_obstacle.yaml#L220-L228'
+      ],
+      io: { '读取': 'costmap_ros_->getCostmap() (local_costmap)', '写入': 'data.costs(k) += 连续膨胀代价 或 collision_cost (1e6)' },
+      params: {
+        'consider_footprint': 'true (1.20m × 0.90m 矩形)',
+        'cost_weight / critical_cost': '6.0 / 300.0',
+        'collision_cost': '1,000,000.0',
+        'circumscribed_cost (实算)': '96 (d=0.75m, r_in=0.45m, k=3.2)',
+        'near_goal_distance': '0.5 m'
+      },
+      jumps: [{ fig: 'fig1', id: 'f1_local_cm', label: '回 Fig 1 看 local_costmap 来源' }]
+    },
+    f3_hj_critic: {
+      title: '9. HeightJumpCritic (独立高程新鲜度 / 越界 / 突变硬保护)',
+      domain: 'dec', status: 'active', verify: 'real',
+      summary: '位于 critics 末尾。首先校验高程快照存在、观测与接收年龄 ≤1.0s、ROS 时钟未倒退、TF 重力对齐(|roll|,|pitch|≤1e-3)；任一失败立刻置 data.fail_flag=true。再遍历 1000×45 轨迹点做 3×3 (0.10m) 高差采样：高差≥0.30m 或越出地图边界记 +1e6；全 1000 条被拒则置 data.fail_flag=true。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/height_jump_mppi_critic/src/height_jump_critic.cpp#L102-L170',
+        '/home/nvidia/MPPI_3dnavi/src/height_jump_mppi_critic/include/height_jump_mppi_critic/evaluator.hpp#L60-L96',
+        '/home/nvidia/MPPI_3dnavi/src/height_jump_mppi_critic/src/terrain_map.cpp#L101-L127'
+      ],
+      io: { '读取': 'TerrainMapSource::snapshot() (/elevation_mapping_node/elevation_map)', '写入': 'data.costs(k) += 1e6; 异常或 pass==0 → data.fail_flag = true' },
+      params: {
+        'jump_radius / max_height_jump': '0.10 m / 0.30 m',
+        'map_timeout': '1.0 s',
+        'unknown_is_traversable': 'true (未知悬崖由 CostCritic 负责)',
+        'startup_unknown_enabled': 'true (fixed_frame=map, r=1.0m)'
+      }
+    },
+    f3_optimize: {
+      title: 'Optimizer::updateControlSequence() Softmax 加权优化 + Fallback',
+      domain: 'plan', status: 'active', verify: 'code',
+      summary: '若 critics_data_.fail_flag == true，调用 Optimizer::fallback() 尝试回退并在持续失败时抛异常交由 controller_server (failure_tolerance=0.3s) 上报 BT；否则按温度 temperature=0.30 对 1000 条轨迹代价做 Softmax 指数加权，结合 gamma=0.03 控制代价平滑更新 control_sequence_，限幅后取首步作为 TwistStamped 并左移序列供下周期复用。',
+      sources: ['/opt/ros/humble/include/nav2_mppi_controller/optimizer.hpp#L152-L233'],
+      io: { '输入': 'costs_[1000], fail_flag, state_', '输出': 'TwistStamped → /command/cmd_twist；可选发布 /trajectories 可视化 (traj_step=20, time_step=5)' },
+      params: { 'temperature': '0.30', 'gamma': '0.03', 'visualize': 'true (已降采轨迹显示开销)' }
+    },
+    f3_progress_goal: {
+      title: 'controller_server 辅助判定：AntiPatrolProgressChecker + SimpleGoalChecker',
+      domain: 'dec', status: 'active', verify: 'real',
+      summary: '每个控制周期同步运行：1) SimpleGoalChecker 判定 xy≤0.20m 且 yaw≤0.15rad 到达终点；2) 自定义 AntiPatrolProgressChecker 除常规位移停滞检查(6.0s 移动 ≤0.25m)外，增加足迹面包屑防绕圈检测(8.5s 内未探索 >0.60m 新区域即判停滞报错)，触发 BT 安全恢复。',
+      sources: [
+        '/home/nvidia/MPPI_3dnavi/src/height_obstacle_layer/src/anti_patrol_progress_checker.cpp',
+        '/home/nvidia/MPPI_3dnavi/src/fishbot_navigation2/config/nav2_params_height_obstacle.yaml#L126-L144'
+      ],
+      io: { '输入': 'current_pose (map→base_link), goal_pose', '输出': '到达 → FollowPath SUCCEEDED；停滞 → 抛 FailedToMakeProgress' },
+      params: { 'required_movement / allowance': '0.25 m / 6.0 s', 'novelty_radius / patrol_allowance': '0.60 m / 8.5 s', 'xy / yaw tolerance': '0.20 m / 0.15 rad' }
+    }
+  };
+
+  // =========================================================================
+  // FIGURE DEFINITIONS
+  // =========================================================================
+  const FIGURES = {
+    fig1: {
+      viewBox: '0 0 1500 860',
+      caption: '<strong>Figure 1 · 导航系统总体架构与运行闭环</strong> — 主力模式 <code>height_obstacle</code>（<code>start_all_height_obstacle.sh</code>），从 Livox MID-360 到 <code>/cmd_vel</code>（当前隔离于域 52）的完整数据流。点击任意模块查看源码与参数。',
+      chains: [
+        { id: 'all', label: '显示全部链路' },
+        { id: 'lio', label: '① 感知与 LIO 定位/TF 链' },
+        { id: 'elev_costmap', label: '② 2.5D 高程建图 → Costmap → CostCritic 链' },
+        { id: 'hj_guard', label: '③ 高程直连 MPPI 硬保护链 (HeightJumpCritic)' },
+        { id: 'plan_bt', label: '④ 目标决策 → 全局规划 → 重规划/恢复链' },
+        { id: 'vel_loop', label: '⑤ 速度安全出口与物理运动闭环' },
+        { id: 'legacy', label: '⑥ 备用/手绘与历史遗留链' }
+      ],
+      folds: [
+        { id: 'grp_nav2', label: 'nav2_container (单进程组合容器)' },
+        { id: 'grp_legacy', label: '备用 / 遗留 / 未接入模块' }
+      ],
+      groups: [
+        { id: 'grp_livo', x: 18, y: 54, w: 542, h: 330, label: 'tmux: livo_system (ws_livox + MPPI_3dnavi)', stroke: '#0284c7', fill: 'rgba(224,242,254,0.22)' },
+        { id: 'grp_docker', x: 292, y: 405, w: 268, h: 205, label: 'Docker: elevation_env (CuPy GPU)', stroke: '#059669', fill: 'rgba(209,250,229,0.24)' },
+        { id: 'grp_nav2', x: 586, y: 54, w: 626, h: 556, label: 'tmux: mppi_nav_height_obstacle · nav2_container (component_container_isolated)', stroke: '#d97706', fill: 'rgba(254,243,199,0.18)', foldable: true },
+        { id: 'grp_vel', x: 1236, y: 54, w: 246, h: 556, label: '速度安全链与隔离出口 (Domain 52)', stroke: '#0f766e', fill: 'rgba(204,251,241,0.20)' },
+        { id: 'grp_legacy', x: 18, y: 690, w: 1464, h: 146, label: '备用模式 / 常驻未主用 / 工作区未接入模块（切换上方“展开备用/遗留细节”可显隐）', stroke: '#94a3b8', fill: 'rgba(241,245,249,0.72)', dashed: true, detailOnly: true, foldable: true }
+      ],
+      nodes: [
+        // Col 1: Perception & Operator
+        { id: 'f1_hw', meta: 'livox_hw', x: 34, y: 88, w: 218, h: 74, domain: 'perc', title: 'Livox MID-360 + IMU', sub: '10Hz 扫描 · 前倾 +30°', tag: '硬件输入', chains: ['lio', 'vel_loop'] },
+        { id: 'f1_livox', meta: 'livox_driver', x: 34, y: 196, w: 218, h: 74, domain: 'perc', title: 'livox_lidar_publisher', sub: '/livox/lidar · /livox/imu', tag: 'Pane 0 · 10Hz', chains: ['lio', 'vel_loop'] },
+        { id: 'f1_rviz', meta: 'rviz_op', x: 34, y: 416, w: 218, h: 86, domain: 'perc', title: 'RViz2 / 操作员入口', sub: '/initialpose · /goal_pose', tag: '交互终端', chains: ['lio', 'plan_bt'] },
+        { id: 'f1_navctl', meta: 'nav_ctl', x: 34, y: 526, w: 218, h: 80, domain: 'dec', title: 'nav_ctl / 桌面控制面板', sub: '4阶段启停 · 就绪门禁 · 安全停控', tag: '编排仲裁', chains: ['plan_bt', 'vel_loop'] },
+
+        // Col 2: Localization & Elevation
+        { id: 'f1_livo', meta: 'fast_livo', x: 308, y: 88, w: 236, h: 112, domain: 'loc', title: 'laserMapping (FAST-LIVO2)', sub: 'LIO(img_en=0) · 静态3段TF\n/aft_mapped_to_init · /cloud_registered', tag: 'Pane 1 · ~10Hz', chains: ['lio', 'elev_costmap', 'vel_loop'] },
+        { id: 'f1_init_tf', meta: 'initial_pose_tf', x: 308, y: 242, w: 236, h: 98, domain: 'loc', title: 'initial_pose_tf (Pane 2)', sub: '静止1s IMU重力对齐\n唯一 map→camera_init TF 源', tag: '10Hz · 门控枢纽', chains: ['lio', 'elev_costmap', 'plan_bt'] },
+        { id: 'f1_elev', meta: 'elevation_node', x: 308, y: 440, w: 236, h: 148, domain: 'map', title: 'elevation_mapping_node', sub: 'Raw CuPy GPU (7×7m, 0.10m)\nsensor_frame: livox_frame\n无神经推理/无补洞/透传 _last_t', tag: '10Hz · GridMap', chains: ['elev_costmap', 'hj_guard', 'vel_loop'] },
+
+        // Col 3: Nav2 Map & Planning & BT (inside nav2_container)
+        { id: 'f1_map_srv', meta: 'map_server', x: 604, y: 88, w: 258, h: 68, domain: 'map', title: 'map_server', sub: '/map (pcb_map222.yaml, 2D先验)', tag: 'TransientLocal', group: 'grp_nav2', chains: ['plan_bt'] },
+        { id: 'f1_planner', meta: 'global_costmap_planner', x: 604, y: 178, w: 258, h: 116, domain: 'plan', title: 'planner_server + global_costmap', sub: 'Static + HeightObstacle(高差≥0.30m)\n+ Inflation(0.85m) → NavfnPlanner', tag: '2Hz Costmap · Dijkstra', group: 'grp_nav2', chains: ['elev_costmap', 'plan_bt'] },
+        { id: 'f1_bt', meta: 'bt_navigator', x: 604, y: 318, w: 258, h: 122, domain: 'dec', title: 'bt_navigator (极简安全 BT)', sub: '2Hz IsPathValid · 5s 刷新\n单层静止恢复(无盲Spin/BackUp)', tag: '100Hz Tick', group: 'grp_nav2', chains: ['plan_bt'] },
+        { id: 'f1_beh', meta: 'behavior_server', x: 604, y: 468, w: 258, h: 96, domain: 'dec', title: 'behavior_server', sub: '仅加载 nav2_behaviors/Wait\n清图 + 静止等待 3s (最多1次)', tag: '10Hz · 无运动恢复', group: 'grp_nav2', chains: ['plan_bt'] },
+
+        // Col 4: Local Costmap + MPPI Controller (inside nav2_container)
+        { id: 'f1_local_cm', meta: 'local_costmap', x: 912, y: 386, w: 282, h: 178, domain: 'map', title: 'local_costmap (7×7m · 0.05m)', sub: 'HeightObstacleLayer:\n· 高差≥0.30m → 254 + 细栅格化\n· 连续未知≥5格(起步0.65m豁免)\nInflationLayer: r=0.82m, k=3.2', tag: '10Hz · 足迹 1.2×0.9m', group: 'grp_nav2', chains: ['elev_costmap', 'vel_loop'] },
+        { id: 'f1_mppi', meta: 'controller_mppi', x: 912, y: 102, w: 282, h: 238, domain: 'plan', title: 'controller_server · MPPIController', sub: '1000×45 轨迹采样 (dt=0.05s, 2.25s)\n· CostCritic (足迹级碰撞+膨胀梯度)\n· HeightJumpCritic (断流/越界硬停)\n· AntiPatrolProgressChecker\n· SimpleGoalChecker (0.20m/0.15rad)', tag: '20Hz · 主控核心', group: 'grp_nav2', chains: ['elev_costmap', 'hj_guard', 'plan_bt', 'vel_loop'] },
+
+        // Col 5: Velocity Safety Chain & Isolated Chassis
+        { id: 'f1_smooth', meta: 'velocity_smoother', x: 1254, y: 108, w: 212, h: 112, domain: 'ctrl', title: 'velocity_smoother', sub: 'OPEN_LOOP · timeout=0.3s\nv∈[-0.2,0.6] w∈[-1.0,1.0]\n经 SetRemap 接管输入输出', tag: '20Hz · nav2_container', chains: ['vel_loop'] },
+        { id: 'f1_keep0', meta: 'keep_zero', x: 1254, y: 266, w: 212, h: 118, domain: 'ctrl', title: 'keep_alive_zero (Pane 1)', sub: '唯一 /cmd_vel 发布者\nSTEADY_TIME 0.3s 超时补零\n过滤 NaN/Inf · depth=1', tag: '20Hz · 安全守门员', chains: ['vel_loop'] },
+        { id: 'f1_chassis', meta: 'chassis_iso', x: 1254, y: 446, w: 212, h: 128, domain: 'ctrl', title: '底盘执行 [当前域52隔离]', sub: 'Jetson 域52 ✕ 狗端域42\n当前无速度桥 · 无轮速反馈\n接通后借物理运动闭合感知环', tag: 'LOCALHOST_ONLY=1', dashed: true, chains: ['vel_loop'] },
+
+        // Bottom strip: Alternate / Legacy / Unused (detailOnly)
+        { id: 'f1_custom', meta: 'custom_path', x: 36, y: 728, w: 325, h: 86, domain: 'leg', title: '[备用] custom_path_executor (draw)', sub: 'RViz 手绘曲线 → 0.05m 重采样 → 直连 /follow_path\n绕过 bt_navigator 与 planner_server', tag: 'navigation_draw_path', dashed: true, detailOnly: true, group: 'grp_legacy', chains: ['legacy'] },
+        { id: 'f1_pcl2scan', meta: 'pcl_to_scan', x: 392, y: 728, w: 325, h: 86, domain: 'leg', title: '[遗留/悬空] pointcloud_to_laserscan', sub: '随 livo_system 启动，目标 scan_level_frame\n2.5D 模式下无该 TF，且 Costmap 不消费 /scan', tag: 'livo Pane 2', dashed: true, detailOnly: true, group: 'grp_legacy', chains: ['legacy'] },
+        { id: 'f1_amcl', meta: 'amcl_legacy', x: 748, y: 728, w: 340, h: 86, domain: 'leg', title: '[常驻未主用] amcl / smoother / waypoint', sub: 'amcl.tf_broadcast=false；smoother 与 waypoint\n在安全行为树中未被调用', tag: 'nav2_bringup 默认加载', dashed: true, detailOnly: true, group: 'grp_legacy', chains: ['legacy'] },
+        { id: 'f1_wsunused', meta: 'wsnew_unused', x: 1120, y: 728, w: 340, h: 86, domain: 'leg', title: '[未接入] lidar_localization / livox_3d_detector', sub: 'ws_livox/src 历史/独立包，不在当前启动链内\n另有 2d_params.yaml (默认禁用)', tag: '离线/独立包', dashed: true, detailOnly: true, group: 'grp_legacy', chains: ['legacy'] }
+      ],
+      edges: [
+        // Perception -> LIO
+        { id: 'e1_hw_drv', from: 'f1_hw', to: 'f1_livox', d: 'M143,162 L143,196', label: 'UDP 原始帧', lx: 150, ly: 183, color: '#0284c7', chains: ['lio', 'vel_loop'] },
+        { id: 'e1_drv_livo', from: 'f1_livox', to: 'f1_livo', d: 'M252,222 L276,222 L276,136 L308,136', label: '/livox/lidar + /imu', lx: 222, ly: 168, color: '#0284c7', dashed: true, chains: ['lio', 'vel_loop'] },
+        { id: 'e1_drv_init', from: 'f1_livox', to: 'f1_init_tf', d: 'M252,250 L276,250 L276,282 L308,282', label: '/livox/imu (静止重力)', lx: 212, ly: 274, color: '#7c3aed', dashed: true, chains: ['lio'] },
+        { id: 'e1_rviz_init', from: 'f1_rviz', to: 'f1_init_tf', d: 'M252,442 L276,442 L276,314 L308,314', label: '/initialpose', lx: 215, ly: 392, color: '#7c3aed', chains: ['lio'] },
+        { id: 'e1_livo_init_tf', from: 'f1_livo', to: 'f1_init_tf', d: 'M426,200 L426,242', label: 'TF: camera_init→base', lx: 432, ly: 225, color: '#7c3aed', dashed: true, chains: ['lio'] },
+        // LIO + TF -> Elevation
+        { id: 'e1_livo_elev', from: 'f1_livo', to: 'f1_elev', d: 'M544,165 L566,165 L566,472 L544,472', label: '/cloud_registered', lx: 488, ly: 374, color: '#059669', dashed: true, chains: ['elev_costmap', 'vel_loop'] },
+        { id: 'e1_init_elev', from: 'f1_init_tf', to: 'f1_elev', d: 'M426,340 L426,440', label: 'TF: map→camera_init', lx: 344, ly: 392, color: '#7c3aed', dashed: true, chains: ['lio', 'elev_costmap'] },
+        // Elevation -> Global Costmap, Local Costmap, HeightJumpCritic
+        { id: 'e1_elev_local', from: 'f1_elev', to: 'f1_local_cm', d: 'M544,548 L576,548 L576,586 L1053,586 L1053,564', label: '/elevation_mapping_node/elevation_map (10Hz)', lx: 730, ly: 580, color: '#059669', dashed: true, chains: ['elev_costmap', 'vel_loop'] },
+        { id: 'e1_elev_global', from: 'f1_elev', to: 'f1_planner', d: 'M544,508 L576,508 L576,240 L604,240', label: 'elevation_map', lx: 525, ly: 230, color: '#059669', dashed: true, chains: ['elev_costmap'] },
+        { id: 'e1_elev_hj', from: 'f1_elev', to: 'f1_mppi', d: 'M544,528 L576,528 L576,600 L888,600 L888,284 L912,284', label: '直连 HeightJumpCritic (硬保护)', lx: 785, ly: 310, color: '#dc2626', dashed: true, chains: ['hj_guard'] },
+        // Map & RViz -> Planner & BT
+        { id: 'e1_map_plan', from: 'f1_map_srv', to: 'f1_planner', d: 'M733,156 L733,178', label: '/map', lx: 740, ly: 171, color: '#059669', dashed: true, chains: ['plan_bt'] },
+        { id: 'e1_rviz_bt', from: 'f1_rviz', to: 'f1_bt', d: 'M252,472 L276,472 L276,626 L592,626 L592,380 L604,380', label: 'Action: /navigate_to_pose', lx: 380, ly: 620, color: '#dc2626', chains: ['plan_bt'] },
+        // BT <-> Planner, Behavior, MPPI
+        { id: 'e1_bt_plan', from: 'f1_bt', to: 'f1_planner', d: 'M733,318 L733,294', label: 'ComputePath / IsPathValid(2Hz)', lx: 740, ly: 309, color: '#d97706', bidir: true, chains: ['plan_bt'] },
+        { id: 'e1_bt_beh', from: 'f1_bt', to: 'f1_beh', d: 'M733,440 L733,468', label: 'Action: /wait (3s)', lx: 740, ly: 458, color: '#dc2626', bidir: true, chains: ['plan_bt'] },
+        { id: 'e1_bt_mppi', from: 'f1_bt', to: 'f1_mppi', d: 'M862,362 L884,362 L884,200 L912,200', label: 'Action: /follow_path', lx: 822, ly: 186, color: '#d97706', bidir: true, chains: ['plan_bt', 'vel_loop'] },
+        // Local Costmap -> MPPI
+        { id: 'e1_lcm_mppi', from: 'f1_local_cm', to: 'f1_mppi', d: 'M1053,386 L1053,340', label: 'Costmap2D → CostCritic', lx: 1060, ly: 367, color: '#059669', chains: ['elev_costmap', 'vel_loop'] },
+        // Odom -> MPPI
+        { id: 'e1_livo_odom', from: 'f1_livo', to: 'f1_mppi', d: 'M426,88 L426,34 L1053,34 L1053,102', label: '/aft_mapped_to_init (Odom) + TF(map→base_link)', lx: 650, ly: 28, color: '#7c3aed', dashed: true, chains: ['lio', 'vel_loop'] },
+        // MPPI -> Smoother -> KeepZero -> Chassis
+        { id: 'e1_mppi_sm', from: 'f1_mppi', to: 'f1_smooth', d: 'M1194,164 L1254,164', label: '/command/cmd_twist', lx: 1178, ly: 152, color: '#0f766e', chains: ['vel_loop'] },
+        { id: 'e1_sm_k0', from: 'f1_smooth', to: 'f1_keep0', d: 'M1360,220 L1360,266', label: '/command/cmd_twist_smoothed', lx: 1265, ly: 247, color: '#0f766e', chains: ['vel_loop'] },
+        { id: 'e1_k0_ch', from: 'f1_keep0', to: 'f1_chassis', d: 'M1360,384 L1360,446', label: '/cmd_vel (20Hz · 仅域52)', lx: 1272, ly: 418, color: '#0f766e', dashed: true, chains: ['vel_loop'] },
+        // Physical feedback loop back to Livox MID-360
+        { id: 'e1_phys_loop', from: 'f1_chassis', to: 'f1_hw', d: 'M1360,574 L1360,656 L10,656 L10,124 L34,124', label: '物理运动闭环（接通域42后）：底盘运动改变环境观测 → MID-360 激光/IMU 反馈（无轮速反馈）', lx: 430, ly: 649, color: '#0f766e', dotted: true, chains: ['vel_loop'] },
+        // Legacy detail edges
+        { id: 'e1_custom_mppi', from: 'f1_custom', to: 'f1_mppi', d: 'M198,728 L198,672 L968,672 L968,340', label: 'draw 模式直连 /follow_path', lx: 490, ly: 668, color: '#64748b', dotted: true, detailOnly: true, chains: ['legacy'] }
+      ]
+    },
+
+    fig2: {
+      viewBox: '0 0 1500 940',
+      caption: '<strong>Figure 2 · 单次导航任务执行时序图</strong> — 实线为同步 ROS 2 Action / Service 调用，虚线为后台持续异步 Topic / TF 更新。完整覆盖冷启动、首次规划、20Hz MPPI 跟踪、2Hz 重规划、安全静止恢复与到达收敛。',
+      chains: [
+        { id: 'all', label: '完整任务生命周期' },
+        { id: 'cold', label: 'Phase 0 · 冷启动重力对齐门控' },
+        { id: 'async', label: 'Phase 1 · 后台异步传感器/地图更新流' },
+        { id: 'normal', label: 'Phase 2-3 & 5 · 正常规划 → 跟踪 → 到达' },
+        { id: 'replan', label: 'Phase 3b · 障碍触发 2Hz 动态重规划' },
+        { id: 'recover', label: 'Phase 4 · 停滞/高程异常安全静止恢复' }
+      ],
+      folds: [],
+      sequence: true,
+      lifelines: [
+        { id: 'f2_life_op',   meta: 'rviz_op',              x: 115, title: 'RViz2 / 操作员', sub: '2D Pose / Goal', domain: 'perc' },
+        { id: 'f2_life_init', meta: 'initial_pose_tf',      x: 285, title: 'initial_pose_tf', sub: 'map→camera_init', domain: 'loc' },
+        { id: 'f2_life_livo', meta: 'fast_livo',            x: 465, title: 'FAST-LIVO2', sub: 'LIO (~10Hz)', domain: 'loc' },
+        { id: 'f2_life_elev', meta: 'elevation_node',       x: 650, title: 'elevation_mapping', sub: 'CuPy GPU (10Hz)', domain: 'map' },
+        { id: 'f2_life_bt',   meta: 'bt_navigator',         x: 845, title: 'bt_navigator', sub: '安全 BT (100Hz)', domain: 'dec' },
+        { id: 'f2_life_plan', meta: 'global_costmap_planner', x: 1030, title: 'planner_server', sub: 'Navfn + GlobalCM', domain: 'plan' },
+        { id: 'f2_life_ctrl', meta: 'controller_mppi',      x: 1215, title: 'controller_server', sub: 'MPPI 20Hz + LocalCM', domain: 'plan' },
+        { id: 'f2_life_vel',  meta: 'keep_zero',            x: 1395, title: 'smoother → keep_0', sub: '20Hz · /cmd_vel', domain: 'ctrl' }
+      ],
+      phases: [
+        { y: 92,  h: 118, label: 'Phase 0\n冷启动对齐', fill: 'rgba(237,233,254,0.38)', stroke: '#a78bfa', chains: ['cold'] },
+        { y: 222, h: 126, label: 'Phase 1\n持续异步更新\n(独立于任务)', fill: 'rgba(209,250,229,0.35)', stroke: '#34d399', chains: ['async'] },
+        { y: 360, h: 118, label: 'Phase 2\n发目标与规划', fill: 'rgba(254,243,199,0.38)', stroke: '#fbbf24', chains: ['normal'] },
+        { y: 490, h: 184, label: 'Phase 3\n20Hz 跟踪\n+ 2Hz 重规划', fill: 'rgba(224,242,254,0.36)', stroke: '#38bdf8', chains: ['normal', 'replan'] },
+        { y: 686, h: 122, label: 'Phase 4\n安全静止恢复\n(≤1次重试)', fill: 'rgba(254,226,226,0.38)', stroke: '#f87171', chains: ['recover'] },
+        { y: 820, h: 104, label: 'Phase 5\n到达与补零', fill: 'rgba(204,251,241,0.38)', stroke: '#2dd4bf', chains: ['normal'] }
+      ],
+      messages: [
+        // Phase 0
+        { id: 'f2_init', meta: 'initial_pose_tf', y: 126, from: 0, to: 1, label: 'Topic /initialpose (用户静止 ≥1.0s 标定起点)', kind: 'sync', color: '#7c3aed', chains: ['cold'] },
+        { id: 'f2_m0b', meta: 'initial_pose_tf', y: 158, from: 2, to: 1, label: '查 TF camera_init→base/livox + 校验 /livox/imu 重力', kind: 'async', color: '#7c3aed', chains: ['cold'] },
+        { id: 'f2_m0c', meta: 'initial_pose_tf', y: 190, from: 1, to: 3, label: '10Hz 持续广播 TF: map → camera_init (全局树连通)', kind: 'async', color: '#7c3aed', chains: ['cold', 'async'] },
+
+        // Phase 1: Async background loop
+        { id: 'f2_m1a', meta: 'fast_livo', y: 254, from: 2, to: 3, label: '异步 /cloud_registered (~10Hz, frame=camera_init)', kind: 'async', color: '#059669', chains: ['async'] },
+        { id: 'f2_m1b', meta: 'fast_livo', y: 282, from: 2, to: 6, label: '异步 /aft_mapped_to_init + TF camera_init→aft_mapped (~10Hz)', kind: 'async', color: '#7c3aed', chains: ['async'] },
+        { id: 'f2_m1c', meta: 'elevation_node', y: 312, from: 3, to: 5, label: '异步 /elevation_mapping_node/elevation_map (10Hz → global_costmap 2Hz)', kind: 'async', color: '#059669', chains: ['async', 'replan'] },
+        { id: 'f2_m1d', meta: 'local_costmap', y: 336, from: 3, to: 6, label: '异步 elevation_map (10Hz → local_costmap HeightObstacle + HeightJumpCritic)', kind: 'async', color: '#059669', chains: ['async', 'normal'] },
+
+        // Phase 2: Send Goal & Initial Plan
+        { id: 'f2_goal', meta: 'bt_navigator', y: 392, from: 0, to: 4, label: 'Action Goal: /navigate_to_pose (目标位姿 in map)', kind: 'sync', color: '#dc2626', chains: ['normal'] },
+        { id: 'f2_plan', meta: 'global_costmap_planner', y: 426, from: 4, to: 5, label: 'Action: /compute_path_to_pose (GridBased = NavfnPlanner)', kind: 'sync', color: '#d97706', chains: ['normal'] },
+        { id: 'f2_plan_ret', meta: 'global_costmap_planner', y: 458, from: 5, to: 4, label: '返回 nav_msgs/Path {path} (避开静态障碍与 ≥0.30m 高差)', kind: 'ret', color: '#d97706', chains: ['normal'] },
+
+        // Phase 3: Control Loop & Replanning
+        { id: 'f2_follow', meta: 'controller_mppi', y: 518, from: 4, to: 6, label: 'Action: /follow_path ({path}, FollowPath + precise_goal_checker)', kind: 'sync', color: '#d97706', chains: ['normal'] },
+        { id: 'f2_mppi_cmd', meta: 'velocity_smoother', y: 550, from: 6, to: 7, label: '20Hz MPPI 循环: /command/cmd_twist → smoother → /cmd_vel (域52)', kind: 'async', color: '#0f766e', chains: ['normal'] },
+        { id: 'f2_isvalid', meta: 'bt_navigator', y: 590, from: 4, to: 5, label: '[2Hz RateController] Service /is_path_valid (检查新障碍或 5s 过期)', kind: 'sync', color: '#0284c7', chains: ['replan'] },
+        { id: 'f2_replan', meta: 'global_costmap_planner', y: 622, from: 4, to: 5, label: '[若路径失效/过期] 重调 /compute_path_to_pose 获取新 {path}', kind: 'sync', color: '#d97706', chains: ['replan'] },
+        { id: 'f2_replan_send', meta: 'controller_mppi', y: 654, from: 4, to: 6, label: 'PipelineSequence 更新 /follow_path 目标路径 (MPPI 热切换)', kind: 'sync', color: '#d97706', chains: ['replan'] },
+
+        // Phase 4: Safe Stationary Recovery
+        { id: 'f2_fail', meta: 'f3_progress_goal', y: 716, from: 6, to: 4, label: 'FollowPath ABORTED (AntiPatrol 6s/8.5s 停滞 或 HeightJump fail_flag)', kind: 'ret', color: '#dc2626', chains: ['recover'] },
+        { id: 'f2_clear', meta: 'bt_navigator', y: 748, from: 4, to: 5, label: 'Service: ClearEntireCostmap (global_costmap + local_costmap)', kind: 'sync', color: '#dc2626', chains: ['recover'] },
+        { id: 'f2_rec_wait', meta: 'behavior_server', y: 780, from: 4, to: 7, label: 'behavior_server /wait (静止 3s, 无盲Spin/BackUp) · keep_0 0.3s后20Hz补零', kind: 'sync', color: '#dc2626', chains: ['recover'] },
+
+        // Phase 5: Goal Reached & Zero Guard
+        { id: 'f2_reached', meta: 'f3_progress_goal', y: 848, from: 6, to: 4, label: 'SimpleGoalChecker 满足 (xy≤0.20m, yaw≤0.15rad) → FollowPath SUCCEEDED', kind: 'ret', color: '#059669', chains: ['normal'] },
+        { id: 'f2_done', meta: 'bt_navigator', y: 878, from: 4, to: 0, label: 'NavigateToPose Result: SUCCEEDED (任务完成)', kind: 'ret', color: '#059669', chains: ['normal'] },
+        { id: 'f2_zero', meta: 'keep_zero', y: 906, from: 6, to: 7, label: '停止发速 → velocity_smoother 0.3s 减速归零 → keep_alive_zero 20Hz 补零', kind: 'async', color: '#0f766e', chains: ['normal'] }
+      ]
+    },
+
+    fig3: {
+      viewBox: '0 0 1500 880',
+      caption: '<strong>Figure 3 · MPPI 局部规划单周期内部逻辑 (20 Hz / 50 ms 预算)</strong> — 追踪 <code>MPPIController::computeVelocityCommands()</code> 内部精确类、方法、张量维度与 9 个 Critics 评分链，突出 <code>CostCritic</code> 与 <code>HeightJumpCritic</code> 的双层地形约束。',
+      chains: [
+        { id: 'all', label: '完整单周期流程' },
+        { id: 'rollout', label: '① 路径裁剪 → 噪声采样 → DiffDrive 轨迹积分' },
+        { id: 'terrain_cost', label: '② 足迹级 CostCritic 地形避障评分' },
+        { id: 'terrain_jump', label: '③ HeightJumpCritic 高程硬保护与 fail_flag' },
+        { id: 'softmax_out', label: '④ Softmax 优化 → 移位 → 速度平滑与补零' }
+      ],
+      folds: [
+        { id: 'grp_critics_motion', label: '7 项运动/路径 Critics 细项' }
+      ],
+      groups: [
+        { id: 'grp_f3_in', x: 18, y: 54, w: 1464, h: 108, label: '周期输入 (controller_server 20 Hz 驱动)', stroke: '#0284c7', fill: 'rgba(224,242,254,0.22)' },
+        { id: 'grp_f3_opt', x: 18, y: 184, w: 1464, h: 520, label: 'nav2_mppi_controller::MPPIController → mppi::Optimizer::evalControl() 单周期执行管线', stroke: '#d97706', fill: 'rgba(254,243,199,0.16)' },
+        { id: 'grp_critics_motion', x: 540, y: 224, w: 416, h: 196, label: 'CriticManager · 运动与路径跟踪 Critics (1~7)', stroke: '#d97706', fill: 'rgba(255,255,255,0.86)', foldable: true },
+        { id: 'grp_f3_out', x: 18, y: 726, w: 1464, h: 130, label: '控制量输出与周期外检查 (Goal / Progress / Safety)', stroke: '#0f766e', fill: 'rgba(204,251,241,0.20)' }
+      ],
+      nodes: [
+        // Top Inputs
+        { id: 'f3_in_pose', meta: 'f3_inputs', x: 38, y: 84, w: 250, h: 64, domain: 'loc', title: 'robot_pose (map→base_link)', sub: 'TF lookup · tol=0.2s', tag: 'PoseStamped', chains: ['rollout'] },
+        { id: 'f3_in_odom', meta: 'f3_inputs', x: 318, y: 84, w: 250, h: 64, domain: 'loc', title: 'robot_speed (/aft_mapped_to_init)', sub: '当前线速度/角速度估计', tag: 'Twist', chains: ['rollout'] },
+        { id: 'f3_in_plan', meta: 'f3_inputs', x: 598, y: 84, w: 250, h: 64, domain: 'plan', title: 'global_plan (NavfnPlanner)', sub: 'setPlan() 缓存的全局路径', tag: 'nav_msgs/Path', chains: ['rollout'] },
+        { id: 'f3_in_lcm',  meta: 'local_costmap', x: 878, y: 84, w: 274, h: 64, domain: 'map', title: 'local_costmap (10Hz · 7×7m)', sub: 'HeightObstacle(254) + Inflation(0.82m)', tag: 'Costmap2DROS', chains: ['terrain_cost'] },
+        { id: 'f3_in_elev', meta: 'elevation_node', x: 1182, y: 84, w: 280, h: 64, domain: 'map', title: '/elevation_mapping_node/elevation_map', sub: 'GridMap [elevation, variance] · 0.10m', tag: '10Hz · SensorDataQoS', chains: ['terrain_jump'] },
+
+        // Left Column of Optimizer: PathHandler -> Prepare/Noise -> MotionModel
+        { id: 'f3_ctrl_entry', meta: 'f3_path_handler', x: 38, y: 224, w: 226, h: 120, domain: 'plan', title: 'PathHandler::transformPath()', sub: '变换至 map 帧\n按 prune_distance=1.7m 裁剪\n截取 local_costmap 窗口段', tag: 'Stage 1', chains: ['rollout'] },
+        { id: 'f3_noise', meta: 'f3_prepare_noise', x: 38, y: 384, w: 226, h: 136, domain: 'plan', title: 'Optimizer::prepare() +\nNoiseGenerator', sub: '叠加高斯噪声生成控制张量\nbatch=1000 · steps=45\nvx_std=0.20 · wz_std=0.30', tag: 'Stage 2 · iteration=1', chains: ['rollout'] },
+        { id: 'f3_motion', meta: 'f3_motion_model', x: 38, y: 554, w: 226, h: 128, domain: 'plan', title: 'DiffDriveMotionModel::predict()\n+ integrateStateVelocities()', sub: '非全向(vy=0), dt=0.05s\nvx∈[-0.2,0.6] wz∈[-1,1]\n积分出 1000×45 轨迹位姿', tag: 'Stage 3 · 前瞻 2.25s', chains: ['rollout'] },
+
+        // Middle-Left: CriticData Bus
+        { id: 'f3_cdata', meta: 'f3_critics_motion', x: 300, y: 388, w: 204, h: 148, domain: 'plan', title: 'CriticData 共享结构体', sub: '· state (1000×45)\n· trajectories (x,y,yaw)\n· path (局部路径)\n· costs (float[1000] = 0)\n· fail_flag = false', tag: 'CriticManager::eval', chains: ['rollout', 'terrain_cost', 'terrain_jump'] },
+
+        // Inside Motion Critics Group (1~7)
+        { id: 'f3_c1', meta: 'f3_critics_motion', x: 556, y: 256, w: 186, h: 44, domain: 'plan', title: '1. ConstraintCritic', sub: 'w=4.0 · 速度边界', group: 'grp_critics_motion', chains: ['rollout'] },
+        { id: 'f3_c2', meta: 'f3_critics_motion', x: 754, y: 256, w: 186, h: 44, domain: 'plan', title: '2-3. Goal / GoalAngle', sub: 'w=8.0(1.2m) / 3.5(0.35m)', group: 'grp_critics_motion', chains: ['rollout'] },
+        { id: 'f3_c3', meta: 'f3_critics_motion', x: 556, y: 310, w: 186, h: 44, domain: 'plan', title: '4-5. PathAlign / Follow', sub: 'w=8.0(step=3) / 10.0', group: 'grp_critics_motion', chains: ['rollout'] },
+        { id: 'f3_c4', meta: 'f3_critics_motion', x: 754, y: 310, w: 186, h: 44, domain: 'plan', title: '6-7. PathAngle / Forward', sub: 'w=4.0(0.785) / 5.0', group: 'grp_critics_motion', chains: ['rollout'] },
+        { id: 'f3_c_note', meta: 'f3_critics_motion', x: 556, y: 364, w: 384, h: 42, domain: 'plan', title: '依次累加运动/跟踪软代价 → costs[1000]', sub: '全部 cost_power=1；未启用 TwirlingCritic / ObstaclesCritic', group: 'grp_critics_motion', chains: ['rollout'] },
+
+        // Critical Terrain Critics (8 & 9)
+        { id: 'f3_cost_critic', meta: 'f3_cost_critic', x: 540, y: 444, w: 416, h: 112, domain: 'map', title: '8. CostCritic [主力地形避障 · 足迹级]', sub: 'consider_footprint=true (1.20×0.90m, r_circ=0.75m → cost≥96 查多边形)\n撞 254/253 → +1,000,000；膨胀区(0.45~0.82m) → w=6.0 + critical=300', tag: '消费 local_costmap', chains: ['terrain_cost'] },
+        { id: 'f3_hj_critic', meta: 'f3_hj_critic', x: 540, y: 576, w: 416, h: 112, domain: 'dec', title: '9. HeightJumpCritic [独立硬安全兜底]', sub: '查地图新鲜度(≤1.0s) + 时钟单调 + TF重力对齐(|r|,|p|≤1e-3)\n逐点3×3(0.10m)：高差≥0.30m或越界 → +1e6；异常或全拒 → fail_flag=true', tag: 'unknown_is_traversable=true', chains: ['terrain_jump'] },
+
+        // Right Column: Decision & Softmax Optimization
+        { id: 'f3_fail_chk', meta: 'f3_optimize', x: 1004, y: 244, w: 204, h: 102, domain: 'dec', title: 'fail_flag 检查与 Fallback', sub: '若 fail_flag == true:\nOptimizer::fallback()\n超 failure_tolerance(0.3s) 报错', tag: '硬保护出口', chains: ['terrain_jump'] },
+        { id: 'f3_softmax', meta: 'f3_optimize', x: 1004, y: 386, w: 204, h: 146, domain: 'plan', title: 'updateControlSequence()', sub: 'Softmax 权重:\nw_k ∝ exp(-(C_k - C_min)/λ)\nλ=temperature=0.30\ngamma=0.03 · 加权求优', tag: 'Stage 5 · 最优控制', chains: ['softmax_out', 'terrain_cost'] },
+        { id: 'f3_shift', meta: 'f3_optimize', x: 1244, y: 386, w: 218, h: 146, domain: 'plan', title: '限幅 + 取首步 + 序列移位', sub: 'applyControlSequenceConstraints()\ngetControlFromSequenceAsTwist()\nshiftControlSequence() → 下周期\nTrajectoryVisualizer (step 20/5)', tag: 'Stage 6 · Warm-Start', chains: ['softmax_out'] },
+        { id: 'f3_prog_goal', meta: 'f3_progress_goal', x: 1244, y: 224, w: 218, h: 132, domain: 'dec', title: 'GoalChecker & ProgressChecker', sub: 'SimpleGoalChecker: 0.20m / 0.15rad\nAntiPatrolProgressChecker:\n6.0s位移0.25m · 8.5s探新0.60m', tag: '周期状态门控', chains: ['terrain_jump', 'softmax_out'] },
+
+        // Bottom Output Strip
+        { id: 'f3_out_tw', meta: 'velocity_smoother', x: 112, y: 762, w: 380, h: 72, domain: 'ctrl', title: '/command/cmd_twist → velocity_smoother (20Hz)', sub: 'OPEN_LOOP 加减速度限幅 [1.0, 1.2] · 超时 0.3s 减速归零', tag: 'SetRemap 接管', chains: ['softmax_out'] },
+        { id: 'f3_out_k0', meta: 'keep_zero', x: 560, y: 762, w: 390, h: 72, domain: 'ctrl', title: '/command/cmd_twist_smoothed → keep_alive_zero', sub: 'STEADY_TIME 0.3s 补零看门狗 · 过滤 NaN/Inf · 唯一 /cmd_vel', tag: 'depth=1 · 20Hz', chains: ['softmax_out'] },
+        { id: 'f3_out_bt', meta: 'bt_navigator', x: 1020, y: 762, w: 432, h: 72, domain: 'dec', title: '异常/停滞回传 bt_navigator → 安全静止恢复', sub: 'ClearEntireCostmap (local + global) + behavior_server Wait(3s) · 无盲动', tag: '最多重试 1 次', chains: ['terrain_jump'] }
+      ],
+      edges: [
+        // Inputs into Optimizer
+        { id: 'e3_p_ph', from: 'f3_in_pose', to: 'f3_ctrl_entry', d: 'M151,148 L151,224', color: '#7c3aed', chains: ['rollout'] },
+        { id: 'e3_pl_ph', from: 'f3_in_plan', to: 'f3_ctrl_entry', d: 'M723,148 L723,198 L200,198 L200,224', color: '#d97706', chains: ['rollout'] },
+        { id: 'e3_o_n', from: 'f3_in_odom', to: 'f3_noise', d: 'M443,148 L443,174 L282,174 L282,420 L264,420', color: '#7c3aed', chains: ['rollout'] },
+        { id: 'e3_lcm_cc', from: 'f3_in_lcm', to: 'f3_cost_critic', d: 'M1015,148 L1015,204 L972,204 L972,494 L956,494', label: 'Costmap2D 指针', lx: 976, ly: 356, color: '#059669', dashed: true, chains: ['terrain_cost'] },
+        { id: 'e3_el_hj', from: 'f3_in_elev', to: 'f3_hj_critic', d: 'M1322,148 L1322,192 L986,192 L986,628 L956,628', label: '只读 GridMap 快照', lx: 990, ly: 562, color: '#dc2626', dashed: true, chains: ['terrain_jump'] },
+
+        // Stage 1 -> 2 -> 3 -> CriticData
+        { id: 'e3_1_2', from: 'f3_ctrl_entry', to: 'f3_noise', d: 'M151,344 L151,384', color: '#d97706', chains: ['rollout'] },
+        { id: 'e3_2_3', from: 'f3_noise', to: 'f3_motion', d: 'M151,520 L151,554', color: '#d97706', chains: ['rollout'] },
+        { id: 'e3_3_cd', from: 'f3_motion', to: 'f3_cdata', d: 'M264,618 L402,618 L402,536', label: '1000×45 轨迹', lx: 294, ly: 610, color: '#d97706', chains: ['rollout'] },
+        // CriticData -> Critics
+        { id: 'e3_cd_m', from: 'f3_cdata', to: 'f3_c1', d: 'M504,420 L522,420 L522,316 L540,316', color: '#d97706', chains: ['rollout'] },
+        { id: 'e3_m_cc', from: 'f3_c_note', to: 'f3_cost_critic', d: 'M748,420 L748,444', label: 'costs[1000]', lx: 756, ly: 436, color: '#059669', chains: ['terrain_cost'] },
+        { id: 'e3_cc_hj', from: 'f3_cost_critic', to: 'f3_hj_critic', d: 'M748,556 L748,576', label: '若未 fail 继续评高程', lx: 756, ly: 570, color: '#dc2626', chains: ['terrain_cost', 'terrain_jump'] },
+        // Critics -> Softmax & Fail Check
+        { id: 'e3_hj_sm', from: 'f3_hj_critic', to: 'f3_softmax', d: 'M956,650 L1106,650 L1106,532', label: 'fail_flag==false', lx: 1004, ly: 644, color: '#059669', chains: ['softmax_out', 'terrain_cost'] },
+        { id: 'e3_hj_fail', from: 'f3_hj_critic', to: 'f3_fail_chk', d: 'M956,600 L1028,600 L1028,548 L992,548 L992,296 L1004,296', label: 'fail_flag==true', lx: 1002, ly: 368, color: '#dc2626', dashed: true, chains: ['terrain_jump'] },
+        // Softmax -> Shift -> Warm-start & Output
+        { id: 'e3_sm_sh', from: 'f3_softmax', to: 'f3_shift', d: 'M1208,458 L1244,458', color: '#d97706', chains: ['softmax_out'] },
+        { id: 'e3_sh_warm', from: 'f3_shift', to: 'f3_noise', d: 'M1353,532 L1353,694 L151,694 L151,682', label: 'control_sequence_ 热启动反馈至下一 50ms 周期', lx: 640, ly: 688, color: '#d97706', dotted: true, chains: ['softmax_out', 'rollout'] },
+        // Output connections
+        { id: 'e3_sh_tw', from: 'f3_shift', to: 'f3_out_tw', d: 'M1310,532 L1310,714 L302,714 L302,762', label: 'TwistStamped → /command/cmd_twist', lx: 560, ly: 710, color: '#0f766e', chains: ['softmax_out'] },
+        { id: 'e3_tw_k0', from: 'f3_out_tw', to: 'f3_out_k0', d: 'M492,798 L560,798', color: '#0f766e', chains: ['softmax_out'] },
+        { id: 'e3_fail_bt', from: 'f3_fail_chk', to: 'f3_out_bt', d: 'M1156,346 L1156,366 L1226,366 L1226,762', color: '#dc2626', dashed: true, chains: ['terrain_jump'] },
+        { id: 'e3_pg_bt', from: 'f3_prog_goal', to: 'f3_out_bt', d: 'M1462,290 L1474,290 L1474,798 L1452,798', color: '#dc2626', dashed: true, chains: ['terrain_jump'] }
+      ]
+    },
+
+    fig4: {
+      viewBox: '0 0 1500 880',
+      caption: '<strong>Figure 4 · ROS 2 通信拓扑与 TF 坐标树关系图</strong> — 左侧为实装精确 TF 变换树（含外参数值、频率与发布者），右侧按进程/容器边界展示 Topic / Action / Service、消息类型、QoS 与域 52 隔离边界。',
+      chains: [
+        { id: 'all', label: '全部 TF 与 ROS2 通信' },
+        { id: 'tf_main', label: '① 有效 TF 主链 (map → livox_frame)' },
+        { id: 'tf_elev', label: '② 高程图双 TF 查询 (camera_init + livox_frame)' },
+        { id: 'ros_data', label: '③ 核心高频传感器与地图 Topic (10Hz)' },
+        { id: 'ros_ctrl', label: '④ Action 控制面与 20Hz 速度输出链' },
+        { id: 'legacy', label: '⑤ 2D 悬空 TF (scan_level_frame) 与域 42 隔离边界' }
+      ],
+      folds: [
+        { id: 'grp_f4_docker', label: 'Docker: elevation_env' },
+        { id: 'grp_f4_nav2', label: 'nav2_container (单进程)' }
+      ],
+      groups: [
+        { id: 'grp_f4_tf', x: 18, y: 54, w: 540, h: 790, label: '左区 · 实时 TF 坐标变换树 (/tf & /tf_static)', stroke: '#7c3aed', fill: 'rgba(237,233,254,0.18)' },
+        { id: 'grp_f4_livo', x: 586, y: 54, w: 896, h: 174, label: 'tmux: livo_system (Host · ROS_DOMAIN_ID=52 · LOCALHOST_ONLY=1 · rmw_cyclonedds_cpp)', stroke: '#0284c7', fill: 'rgba(224,242,254,0.18)' },
+        { id: 'grp_f4_docker', x: 586, y: 248, w: 896, h: 146, label: 'Docker: elevation_env (Host bind /home/nvidia/elevation_map → /root/elevation_map · Domain 52)', stroke: '#059669', fill: 'rgba(209,250,229,0.20)', foldable: true },
+        { id: 'grp_f4_nav2', x: 586, y: 414, w: 896, h: 274, label: 'tmux: mppi_nav_height_obstacle · nav2_container + 辅助 Python 节点 (Domain 52)', stroke: '#d97706', fill: 'rgba(254,243,199,0.18)', foldable: true },
+        { id: 'grp_f4_iso', x: 586, y: 708, w: 896, h: 136, label: '速度安全出口与跨主机隔离边界', stroke: '#0f766e', fill: 'rgba(204,251,241,0.20)' }
+      ],
+      nodes: [
+        // LEFT: Exact TF Tree
+        { id: 'f4_tf_map', meta: 'initial_pose_tf', x: 162, y: 92, w: 230, h: 58, domain: 'loc', title: 'map (全局固定重力对齐帧)', sub: 'Z 轴竖直向上 · 规划/高程基准帧', tag: 'Root Frame', chains: ['tf_main', 'tf_elev'] },
+        { id: 'f4_tf_cam', meta: 'initial_pose_tf', x: 42, y: 212, w: 244, h: 66, domain: 'loc', title: 'camera_init (LIO 初始帧)', sub: 'FAST-LIVO2 点云与里程计坐标帧', tag: '由 initial_pose_tf 接入', chains: ['tf_main', 'tf_elev'] },
+        { id: 'f4_tf_scanlvl', meta: 'pcl_to_scan', x: 320, y: 212, w: 220, h: 66, domain: 'leg', title: 'scan_level_frame [未启动]', sub: '仅 2D(with_tf) 由 scan_level_tf\n50Hz 发布(roll=pitch=0, 仅yaw)', tag: '2.5D 模式不存在', dashed: true, chains: ['legacy'] },
+        { id: 'f4_tf_aft', meta: 'fast_livo', x: 42, y: 344, w: 244, h: 66, domain: 'loc', title: 'aft_mapped (LIO 当前位姿)', sub: '与 livox_frame 几何完全重合', tag: '动态 ~10Hz', chains: ['tf_main', 'tf_elev'] },
+        { id: 'f4_tf_base', meta: 'fast_livo', x: 42, y: 476, w: 244, h: 68, domain: 'loc', title: 'base_link (机器人机体中心)', sub: '足迹 1.2×0.9m 中心 · 导航跟随帧', tag: 'tf_aft_to_base 静态', chains: ['tf_main', 'tf_elev'] },
+        { id: 'f4_tf_line', meta: 'fast_livo', x: 42, y: 604, w: 244, h: 62, domain: 'loc', title: 'line_frame (雷达安装位置)', sub: '纯平移: x=+0.535, z=+0.310 m', tag: 'tf_base_to_line 静态', chains: ['tf_main', 'tf_elev'] },
+        { id: 'f4_tf_livox', meta: 'livox_hw', x: 42, y: 726, w: 244, h: 68, domain: 'perc', title: 'livox_frame (物理雷达原点)', sub: '纯旋转: pitch=+30° (+0.5236 rad)\nMID-360 点云与 IMU 原始帧', tag: 'tf_line_to_livox 静态', chains: ['tf_main', 'tf_elev'] },
+        { id: 'f4_tf_note', meta: 'elevation_node', x: 314, y: 368, w: 226, h: 278, domain: 'map', title: '关键 TF 消费契约', sub: '1. elevation_mapping_node:\n   同时查 map←camera_init\n   与 map←livox_frame (≤0.2s)\n   及 map←base_link (10Hz)\n\n2. HeightJumpCritic:\n   每轮校验 |roll|,|pitch|≤1e-3\n   (非平面直接 fail_flag=true)\n\n3. Nav2 local/global costmap:\n   global_frame=map\n   robot_base_frame=base_link\n   amcl.tf_broadcast=false', tag: '几何强约束', chains: ['tf_elev', 'tf_main'] },
+
+        // RIGHT: ROS2 Nodes by Process Boundary
+        { id: 'f4_n_livox', meta: 'livox_driver', x: 610, y: 94, w: 244, h: 110, domain: 'perc', title: 'livox_lidar_publisher', sub: 'Pub /livox/lidar (CustomMsg, 10Hz)\nPub /livox/imu (Imu)\nframe: livox_frame', tag: 'livo Pane 0', chains: ['ros_data'] },
+        { id: 'f4_n_livo', meta: 'fast_livo', x: 904, y: 94, w: 280, h: 110, domain: 'loc', title: 'laserMapping (FAST-LIVO2)', sub: 'Pub /cloud_registered (PointCloud2)\nPub /aft_mapped_to_init (Odometry)\nPub /tf (camera_init→aft_mapped)', tag: 'livo Pane 1 · ~10Hz', chains: ['ros_data', 'tf_main'] },
+        { id: 'f4_n_pcl', meta: 'pcl_to_scan', x: 1226, y: 94, w: 236, h: 110, domain: 'leg', title: 'pointcloud_to_laserscan', sub: 'Sub /cloud_registered → /scan\n目标 scan_level_frame 缺失\n2.5D 模式未消费', tag: 'livo Pane 2 · 悬空', dashed: true, detailOnly: true, chains: ['legacy'] },
+
+        { id: 'f4_n_elev', meta: 'elevation_node', x: 610, y: 282, w: 460, h: 94, domain: 'map', title: 'elevation_mapping_node (CuPy · SingleThreadedExecutor)', sub: 'Sub /cloud_registered (BEST_EFFORT sensor_data) · 10Hz 定时发布\nPub /elevation_mapping_node/elevation_map (GridMap, layers:[elevation,variance])', tag: 'Docker · 10Hz', group: 'grp_f4_docker', chains: ['ros_data', 'tf_elev'] },
+        { id: 'f4_n_elev_srv', meta: 'elevation_node', x: 1106, y: 282, w: 356, h: 94, domain: 'map', title: '高程图服务接口 (/elevation_mapping_cupy/*)', sub: 'Services: clear_map (Trigger), save_map / load_map\n(ProcessFile), masked_replace (SetGridMap)', tag: '按需调用', group: 'grp_f4_docker', chains: ['ros_data'] },
+
+        { id: 'f4_n_init', meta: 'initial_pose_tf', x: 610, y: 454, w: 240, h: 94, domain: 'loc', title: 'initial_pose_tf (Pane 2)', sub: 'Sub /initialpose, /livox/imu\nPub /tf map→camera_init (10Hz)\nSrv ~/reset', tag: '独立 Python 节点', group: 'grp_f4_nav2', chains: ['tf_main', 'ros_data'] },
+        { id: 'f4_n_bt', meta: 'bt_navigator', x: 874, y: 454, w: 274, h: 94, domain: 'dec', title: 'bt_navigator + behavior_server', sub: 'ActSrv /navigate_to_pose, /wait\nActCli /compute_path, /follow_path\nSrvCli /is_path_valid, ClearCostmap', tag: 'nav2_container', group: 'grp_f4_nav2', chains: ['ros_ctrl'] },
+        { id: 'f4_n_plan', meta: 'global_costmap_planner', x: 1172, y: 454, w: 290, h: 94, domain: 'plan', title: 'planner_server + map_server', sub: 'Pub /map (TransientLocal), /plan\nSub elevation_map → global_costmap(2Hz)\nActSrv /compute_path_to_pose', tag: 'nav2_container', group: 'grp_f4_nav2', chains: ['ros_data', 'ros_ctrl'] },
+        { id: 'f4_n_ctrl', meta: 'controller_mppi', x: 610, y: 572, w: 430, h: 96, domain: 'plan', title: 'controller_server (MPPI + local_costmap + HeightJumpCritic)', sub: 'Sub /aft_mapped_to_init, elevation_map (SensorDataQoS depth=1)\nActSrv /follow_path · Pub /command/cmd_twist (20Hz, SetRemap)', tag: 'nav2_container · 20Hz', group: 'grp_f4_nav2', chains: ['ros_data', 'ros_ctrl'] },
+        { id: 'f4_n_sm', meta: 'velocity_smoother', x: 1068, y: 572, w: 394, h: 96, domain: 'ctrl', title: 'velocity_smoother + lifecycle_managers + amcl(禁用TF)', sub: 'Sub /command/cmd_twist → Pub /command/cmd_twist_smoothed (20Hz)\nlifecycle_manager_{navigation,localization} · amcl(tf_broadcast=false)', tag: 'nav2_container', group: 'grp_f4_nav2', chains: ['ros_ctrl'] },
+
+        { id: 'f4_n_k0', meta: 'keep_zero', x: 610, y: 742, w: 420, h: 82, domain: 'ctrl', title: 'keep_alive_zero (keep_zero.py · Pane 1)', sub: 'Sub /command/cmd_twist_smoothed (depth=1)\nPub /cmd_vel (Twist, 20Hz, STEADY_TIME 0.3s 补零, 唯一发布者)', tag: 'Domain 52 终点', chains: ['ros_ctrl'] },
+        { id: 'f4_n_dog', meta: 'chassis_iso', x: 1084, y: 742, w: 378, h: 82, domain: 'leg', title: '狗端底盘运控 [ROS_DOMAIN_ID=42 · 已隔离]', sub: '当前无跨网/跨域速度桥 · 无轮速回传\n历史在域 42 出现 /joy 断流，恢复桥接前禁止联机', tag: '物理隔离边界', dashed: true, chains: ['legacy', 'ros_ctrl'] }
+      ],
+      edges: [
+        // TF Tree vertical arrows
+        { id: 'e4_tf_1', from: 'f4_tf_map', to: 'f4_tf_cam', d: 'M240,150 L240,180 L164,180 L164,212', label: 'initial_pose_tf (10Hz)', lx: 38, ly: 174, color: '#7c3aed', chains: ['tf_main', 'tf_elev'] },
+        { id: 'e4_tf_scan', from: 'f4_tf_map', to: 'f4_tf_scanlvl', d: 'M324,150 L324,180 L430,180 L430,212', label: '仅2D: scan_level_tf', lx: 344, ly: 174, color: '#64748b', dotted: true, chains: ['legacy'] },
+        { id: 'e4_tf_2', from: 'f4_tf_cam', to: 'f4_tf_aft', d: 'M164,278 L164,344', label: 'FAST-LIVO2 (~10Hz 动态)', lx: 172, ly: 315, color: '#7c3aed', chains: ['tf_main', 'tf_elev'] },
+        { id: 'e4_tf_3', from: 'f4_tf_aft', to: 'f4_tf_base', d: 'M164,410 L164,476', label: 'T=[-0.3083,0,-0.5360], p=-30°', lx: 172, ly: 446, color: '#7c3aed', chains: ['tf_main', 'tf_elev'] },
+        { id: 'e4_tf_4', from: 'f4_tf_base', to: 'f4_tf_line', d: 'M164,544 L164,604', label: 'T=[+0.535,0,+0.310], R=0', lx: 172, ly: 577, color: '#7c3aed', chains: ['tf_main', 'tf_elev'] },
+        { id: 'e4_tf_5', from: 'f4_tf_line', to: 'f4_tf_livox', d: 'M164,666 L164,726', label: 'T=0, pitch=+30° (重合aft)', lx: 172, ly: 700, color: '#0284c7', chains: ['tf_main', 'tf_elev'] },
+
+        // Right ROS2 topic/action edges
+        { id: 'e4_r_1', from: 'f4_n_livox', to: 'f4_n_livo', d: 'M854,149 L904,149', label: 'lidar+imu', lx: 855, ly: 138, color: '#0284c7', dashed: true, chains: ['ros_data'] },
+        { id: 'e4_r_pcl', from: 'f4_n_livo', to: 'f4_n_pcl', d: 'M1184,149 L1226,149', color: '#64748b', dotted: true, detailOnly: true, chains: ['legacy'] },
+        { id: 'e4_r_2', from: 'f4_n_livo', to: 'f4_n_elev', d: 'M960,204 L960,282', label: '/cloud_registered (BEST_EFFORT)', lx: 968, ly: 236, color: '#059669', dashed: true, chains: ['ros_data', 'tf_elev'] },
+        { id: 'e4_r_3', from: 'f4_n_elev', to: 'f4_n_plan', d: 'M1070,348 L1092,348 L1092,432 L1316,432 L1316,454', label: 'elevation_map (10Hz)', lx: 1132, ly: 426, color: '#059669', dashed: true, chains: ['ros_data'] },
+        { id: 'e4_r_4', from: 'f4_n_elev', to: 'f4_n_ctrl', d: 'M862,376 L862,572', label: 'elevation_map (depth=1)', lx: 734, ly: 406, color: '#059669', dashed: true, chains: ['ros_data'] },
+        { id: 'e4_r_5', from: 'f4_n_bt', to: 'f4_n_plan', d: 'M1148,501 L1172,501', color: '#d97706', bidir: true, chains: ['ros_ctrl'] },
+        { id: 'e4_r_6', from: 'f4_n_bt', to: 'f4_n_ctrl', d: 'M960,548 L960,572', label: '/follow_path', lx: 966, ly: 564, color: '#d97706', bidir: true, chains: ['ros_ctrl'] },
+        { id: 'e4_r_7', from: 'f4_n_ctrl', to: 'f4_n_sm', d: 'M1040,620 L1068,620', label: 'cmd_twist', lx: 1020, ly: 608, color: '#0f766e', chains: ['ros_ctrl'] },
+        { id: 'e4_r_8', from: 'f4_n_sm', to: 'f4_n_k0', d: 'M1265,668 L1265,698 L820,698 L820,742', label: '/command/cmd_twist_smoothed (20Hz)', lx: 924, ly: 693, color: '#0f766e', chains: ['ros_ctrl'] },
+        { id: 'e4_r_iso', from: 'f4_n_k0', to: 'f4_n_dog', d: 'M1030,783 L1084,783', label: '✕ 隔离', lx: 1040, ly: 774, color: '#dc2626', dotted: true, chains: ['legacy', 'ros_ctrl'] }
+      ]
+    }
+  };
+
+  // =========================================================================
+  // STATE & RENDER ENGINE
+  // =========================================================================
+  const state = {
+    fig: 'fig1',
+    chain: 'all',
+    showDetail: false,
+    selectedId: null,
+    folded: new Set(),
+    vb: { x: 0, y: 0, w: 1500, h: 860 },
+    baseVb: { x: 0, y: 0, w: 1500, h: 860 },
+    dragging: false,
+    dragStart: { x: 0, y: 0, vbx: 0, vby: 0 }
+  };
+
+  const svg = document.getElementById('diagram-svg');
+  const wrap = document.getElementById('canvas-wrap');
+  const captionEl = document.getElementById('canvas-caption');
+  const foldBar = document.getElementById('fold-bar');
+  const zoomPill = document.getElementById('zoom-pill');
+  const chainSelect = document.getElementById('chain-select');
+  const detailBtn = document.getElementById('btn-toggle-detail');
+  const inspTitle = document.getElementById('insp-title');
+  const inspBody = document.getElementById('insp-body');
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text = null) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v !== undefined && v !== null) node.setAttribute(k, String(v));
+    }
+    if (text !== null) node.textContent = text;
+    return node;
+  };
+
+  function parseVB(str) {
+    const [x, y, w, h] = str.split(' ').map(Number);
+    return { x, y, w, h };
+  }
+
+  function applyVB() {
+    svg.setAttribute('viewBox', `${state.vb.x.toFixed(1)} ${state.vb.y.toFixed(1)} ${state.vb.w.toFixed(1)} ${state.vb.h.toFixed(1)}`);
+    const pct = Math.round((state.baseVb.w / state.vb.w) * 100);
+    zoomPill.textContent = `${pct}%`;
+  }
+
+  function addArrowDefs() {
+    const defs = el('defs');
+    const palette = ['#0284c7', '#7c3aed', '#059669', '#d97706', '#dc2626', '#0f766e', '#64748b', '#334155'];
+    for (const col of palette) {
+      const id = 'arr-' + col.slice(1);
+      const m = el('marker', {
+        id, viewBox: '0 0 10 10', refX: 8.5, refY: 5,
+        markerWidth: 6.5, markerHeight: 6.5, orient: 'auto-start-reverse'
+      });
+      m.appendChild(el('path', { d: 'M 0 1.2 L 9 5 L 0 8.8 z', fill: col }));
+      defs.appendChild(m);
+    }
+    svg.appendChild(defs);
+  }
+
+  function buildNode(n, isHiddenByFold) {
+    const c = COLORS[n.domain] || COLORS.leg;
+    const g = el('g', { class: 'node-g', 'data-id': n.id, 'data-meta': n.meta });
+    if (n.detailOnly && !state.showDetail) g.classList.add('detail-hidden');
+    if (isHiddenByFold) g.classList.add('detail-hidden');
+    if (state.selectedId === n.id) g.classList.add('selected');
+
+    const chains = n.chains || [];
+    if (state.chain !== 'all') {
+      if (chains.includes(state.chain)) g.classList.add('highlighted');
+      else g.classList.add('dimmed');
+    }
+
+    const rectAttrs = {
+      class: 'node-box', x: n.x, y: n.y, width: n.w, height: n.h, rx: 8, ry: 8,
+      fill: c.fill, stroke: c.stroke, 'stroke-width': 1.8
+    };
+    if (n.dashed) rectAttrs['stroke-dasharray'] = '6 4';
+    g.appendChild(el('rect', rectAttrs));
+
+    // Left accent strip
+    g.appendChild(el('rect', {
+      x: n.x, y: n.y, width: 5, height: n.h, rx: 2, fill: c.stroke
+    }));
+
+    // Optional top-right tag
+    if (n.tag) {
+      const tagW = Math.min(n.w - 18, n.tag.length * 6.5 + 14);
+      g.appendChild(el('rect', {
+        x: n.x + n.w - tagW - 7, y: n.y + 6, width: tagW, height: 16, rx: 4,
+        fill: '#ffffff', stroke: c.stroke, 'stroke-width': 0.9, opacity: 0.92
+      }));
+      g.appendChild(el('text', {
+        class: 'node-tag', x: n.x + n.w - tagW / 2 - 7, y: n.y + 17.5,
+        'text-anchor': 'middle', fill: c.badge
+      }, n.tag));
+    }
+
+    // Title (supports \n)
+    const titleLines = (n.title || '').split('\n');
+    let ty = n.y + (n.tag ? 33 : 20);
+    for (const line of titleLines) {
+      g.appendChild(el('text', { class: 'node-title', x: n.x + 13, y: ty }, line));
+      ty += 15;
+    }
+
+    // Subtitle (supports \n)
+    const subLines = (n.sub || '').split('\n');
+    let sy = ty + 2;
+    for (const line of subLines) {
+      g.appendChild(el('text', { class: 'node-sub', x: n.x + 13, y: sy }, line));
+      sy += 13.5;
+    }
+
+    g.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      selectItem(n.id, n.meta);
+    });
+    return g;
+  }
+
+  function buildEdge(e, hiddenNodeIds) {
+    const g = el('g', { class: 'edge-g', 'data-id': e.id });
+    if (e.detailOnly && !state.showDetail) g.classList.add('detail-hidden');
+    if (hiddenNodeIds.has(e.from) || hiddenNodeIds.has(e.to)) g.classList.add('detail-hidden');
+
+    const chains = e.chains || [];
+    if (state.chain !== 'all') {
+      if (chains.includes(state.chain)) g.classList.add('highlighted');
+      else g.classList.add('dimmed');
+    }
+
+    const col = e.color || '#334155';
+    const markerId = `url(#arr-${col.slice(1)})`;
+    const pAttrs = {
+      class: 'edge-path', d: e.d, fill: 'none', stroke: col,
+      'stroke-width': 2.0, 'marker-end': markerId
+    };
+    if (e.bidir) pAttrs['marker-start'] = markerId;
+    if (e.dashed) pAttrs['stroke-dasharray'] = '6 4';
+    if (e.dotted) pAttrs['stroke-dasharray'] = '3 4';
+    g.appendChild(el('path', pAttrs));
+
+    // Invisible wide hit path
+    g.appendChild(el('path', { d: e.d, fill: 'none', stroke: 'transparent', 'stroke-width': 12 }));
+
+    if (e.label) {
+      const approxW = Math.max(40, e.label.length * 6.2 + 12);
+      g.appendChild(el('rect', {
+        class: 'edge-lbl-bg', x: e.lx - 5, y: e.ly - 11, width: approxW, height: 15
+      }));
+      g.appendChild(el('text', { class: 'edge-lbl', x: e.lx, y: e.ly }, e.label));
+    }
+    return g;
+  }
+
+  function renderSequence(def) {
+    // Phase bands
+    for (const ph of def.phases) {
+      const pg = el('g');
+      if (state.chain !== 'all' && !(ph.chains || []).includes(state.chain)) pg.classList.add('dimmed');
+      pg.appendChild(el('rect', {
+        x: 16, y: ph.y, width: 1468, height: ph.h, rx: 8,
+        fill: ph.fill, stroke: ph.stroke, 'stroke-width': 1.2, 'stroke-dasharray': '5 3'
+      }));
+      const lines = ph.label.split('\n');
+      let ly = ph.y + 18;
+      for (const ln of lines) {
+        pg.appendChild(el('text', { class: 'phase-lbl', x: 24, y: ly, fill: '#1e293b' }, ln));
+        ly += 14;
+      }
+      svg.appendChild(pg);
+    }
+
+    // Lifelines
+    for (const lf of def.lifelines) {
+      const c = COLORS[lf.domain];
+      const g = el('g', { class: 'node-g', 'data-id': lf.id });
+      if (state.selectedId === lf.id) g.classList.add('selected');
+      g.appendChild(el('line', {
+        x1: lf.x, y1: 72, x2: lf.x, y2: 928,
+        stroke: '#94a3b8', 'stroke-width': 1.5, 'stroke-dasharray': '5 5'
+      }));
+      g.appendChild(el('rect', {
+        class: 'node-box', x: lf.x - 76, y: 16, width: 152, height: 56, rx: 8,
+        fill: c.fill, stroke: c.stroke, 'stroke-width': 1.8
+      }));
+      g.appendChild(el('text', { class: 'node-title', x: lf.x, y: 38, 'text-anchor': 'middle' }, lf.title));
+      g.appendChild(el('text', { class: 'node-sub', x: lf.x, y: 56, 'text-anchor': 'middle' }, lf.sub));
+      g.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        selectItem(lf.id, lf.meta);
+      });
+      svg.appendChild(g);
+    }
+
+    // Messages
+    for (const m of def.messages) {
+      const x1 = def.lifelines[m.from].x;
+      const x2 = def.lifelines[m.to].x;
+      const g = el('g', { class: 'edge-g', 'data-id': m.id });
+      if (state.selectedId === m.id) g.classList.add('selected');
+      if (state.chain !== 'all') {
+        if ((m.chains || []).includes(state.chain)) g.classList.add('highlighted');
+        else g.classList.add('dimmed');
+      }
+      const col = m.color || '#334155';
+      const pAttrs = {
+        class: 'edge-path',
+        d: `M${x1},${m.y} L${x2},${m.y}`,
+        fill: 'none', stroke: col, 'stroke-width': 2.2,
+        'marker-end': `url(#arr-${col.slice(1)})`
+      };
+      if (m.kind === 'async') pAttrs['stroke-dasharray'] = '7 4';
+      if (m.kind === 'ret')   pAttrs['stroke-dasharray'] = '3 3';
+      g.appendChild(el('path', pAttrs));
+      g.appendChild(el('path', { d: `M${x1},${m.y} L${x2},${m.y}`, fill: 'none', stroke: 'transparent', 'stroke-width': 14 }));
+
+      // Active dots at endpoints
+      g.appendChild(el('circle', { cx: x1, cy: m.y, r: 3.5, fill: col }));
+
+      const midX = (x1 + x2) / 2;
+      const tagPrefix = m.kind === 'async' ? 'ASYNC · ' : (m.kind === 'ret' ? 'RETURN · ' : 'SYNC · ');
+      const fullLbl = tagPrefix + m.label;
+      const w = Math.min(720, fullLbl.length * 6.3 + 16);
+      g.appendChild(el('rect', {
+        class: 'edge-lbl-bg', x: midX - w / 2, y: m.y - 20, width: w, height: 16
+      }));
+      g.appendChild(el('text', {
+        class: 'edge-lbl', x: midX, y: m.y - 8.5, 'text-anchor': 'middle', fill: col
+      }, fullLbl));
+
+      g.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        selectItem(m.id, m.meta);
+      });
+      svg.appendChild(g);
+    }
+  }
+
+  function renderDiagram() {
+    const def = FIGURES[state.fig];
+    svg.innerHTML = '';
+    addArrowDefs();
+
+    captionEl.innerHTML = def.caption;
+
+    // Update fold chips
+    foldBar.innerHTML = '';
+    for (const f of (def.folds || [])) {
+      const btn = document.createElement('button');
+      const isFolded = state.folded.has(f.id);
+      btn.className = 'fold-chip' + (isFolded ? ' collapsed' : '');
+      btn.textContent = (isFolded ? '▶ 展开 ' : '▼ 折叠 ') + f.label;
+      btn.addEventListener('click', () => {
+        if (state.folded.has(f.id)) state.folded.delete(f.id);
+        else state.folded.add(f.id);
+        renderDiagram();
+      });
+      foldBar.appendChild(btn);
+    }
+
+    if (def.sequence) {
+      renderSequence(def);
+      applyVB();
+      return;
+    }
+
+    const hiddenNodes = new Set();
+
+    // Groups
+    for (const grp of (def.groups || [])) {
+      if (grp.detailOnly && !state.showDetail) continue;
+      const isFolded = state.folded.has(grp.id);
+      const gg = el('g');
+      const rectAttrs = {
+        class: 'grp-box', x: grp.x, y: grp.y, width: grp.w,
+        height: isFolded ? 44 : grp.h,
+        fill: grp.fill, stroke: grp.stroke, 'stroke-width': 1.5
+      };
+      if (grp.dashed) rectAttrs['stroke-dasharray'] = '7 5';
+      gg.appendChild(el('rect', rectAttrs));
+      gg.appendChild(el('text', {
+        class: 'lane-title', x: grp.x + 12, y: grp.y + 22, fill: grp.stroke
+      }, (isFolded ? '▶ [已折叠] ' : '') + grp.label));
+
+      if (grp.foldable) {
+        gg.style.cursor = 'pointer';
+        gg.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (state.folded.has(grp.id)) state.folded.delete(grp.id);
+          else state.folded.add(grp.id);
+          renderDiagram();
+        });
+      }
+      svg.appendChild(gg);
+    }
+
+    // Determine hidden nodes (by fold or detailOnly)
+    for (const n of (def.nodes || [])) {
+      if ((n.detailOnly && !state.showDetail) || (n.group && state.folded.has(n.group))) {
+        hiddenNodes.add(n.id);
+      }
+    }
+
+    // Edges behind nodes
+    for (const e of (def.edges || [])) {
+      svg.appendChild(buildEdge(e, hiddenNodes));
+    }
+
+    // Nodes
+    for (const n of (def.nodes || [])) {
+      const hiddenByFold = Boolean(n.group && state.folded.has(n.group));
+      svg.appendChild(buildNode(n, hiddenByFold));
+    }
+
+    applyVB();
+  }
+
+  function renderInspector(metaKey) {
+    if (!metaKey || !META[metaKey]) {
+      inspTitle.textContent = '源码与接口检视器';
+      inspBody.innerHTML = `
+        <div class="insp-empty">
+          <p><strong>操作提示：</strong></p>
+          <ul>
+            <li>点击图中任意<strong>节点、时序消息或泳道标题</strong>，查看其对应的真实源码文件、函数名、Topic/Action/TF 输入输出与 YAML 参数。</li>
+            <li>使用顶部<strong>「高亮链路」</strong>下拉菜单，一键突出显示完整数据流或控制闭环。</li>
+            <li>点击<strong>「展开备用/遗留细节」</strong>，查看当前未主用或未接入的模块（如 <code>amcl</code>、<code>pcl_to_scan</code>、手绘路径）。</li>
+            <li>支持<strong>滚轮缩放</strong>、<strong>鼠标左键拖动画布</strong>及左下角<strong>模块折叠</strong>。</li>
+          </ul>
+          <div class="callout callout-info">
+            <strong>真实性基线</strong>：所有路径、频率、参数均直接提取自本机 <code>wsnew</code>、<code>elevation_map</code>、<code>MPPI_3dnavi</code> 源码与 Nav2 Humble 1.1.20 头文件。
+          </div>
+        </div>`;
+      return;
+    }
+
+    const m = META[metaKey];
+    const c = COLORS[m.domain] || COLORS.leg;
+    inspTitle.textContent = m.title;
+
+    const statusBadge = {
+      active:   '<span class="pill pill-active">当前主力启用</span>',
+      alt:      '<span class="pill pill-alt">备用模式</span>',
+      legacy:   '<span class="pill pill-legacy">遗留 / 未主用</span>',
+      isolated: '<span class="pill pill-iso">域 52 隔离 / 未接底盘</span>'
+    }[m.status] || '';
+
+    const verBadge = {
+      real:       '<span class="pill pill-ver-real">含实机/离线实测证据</span>',
+      code:       '<span class="pill pill-ver-code">静态代码分析确认</span>',
+      unverified: '<span class="pill pill-ver-unv">实机闭环待验证</span>'
+    }[m.verify] || '';
+
+    const domainBadge = `<span class="pill" style="background:${c.fill};color:${c.badge};border-color:${c.stroke}">${c.label}</span>`;
+
+    const srcHtml = (m.sources || []).map(s => `<li>${escapeHtml(s)}</li>`).join('');
+    const ioRows = Object.entries(m.io || {}).map(([k, v]) =>
+      `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v).replace(/\n/g, '<br>')}</td></tr>`
+    ).join('');
+    const paramRows = Object.entries(m.params || {}).map(([k, v]) =>
+      `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`
+    ).join('');
+
+    const jumpHtml = (m.jumps || []).map(j =>
+      `<button class="jump-btn" data-jump-fig="${j.fig}" data-jump-id="${j.id}">↗ ${escapeHtml(j.label)}</button>`
+    ).join('');
+
+    inspBody.innerHTML = `
+      <div class="meta-row">${domainBadge}${statusBadge}${verBadge}</div>
+      <div class="insp-sec">
+        <div class="insp-sec-title">真实运行职责</div>
+        <p class="insp-text">${escapeHtml(m.summary)}</p>
+      </div>
+      ${srcHtml ? `<div class="insp-sec"><div class="insp-sec-title">源码与配置追溯</div><ul class="code-list">${srcHtml}</ul></div>` : ''}
+      ${ioRows ? `<div class="insp-sec"><div class="insp-sec-title">输入 / 输出 / ROS2 接口</div><table class="kv-table">${ioRows}</table></div>` : ''}
+      ${paramRows ? `<div class="insp-sec"><div class="insp-sec-title">关键参数与实测事实</div><table class="kv-table">${paramRows}</table></div>` : ''}
+      ${jumpHtml ? `<div class="insp-sec"><div class="insp-sec-title">跨图关联跳转</div><div class="jump-row">${jumpHtml}</div></div>` : ''}
+    `;
+
+    inspBody.querySelectorAll('.jump-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetFig = btn.dataset.jumpFig;
+        const targetId = btn.dataset.jumpId;
+        switchFigure(targetFig, targetId);
+      });
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function selectItem(id, metaKey) {
+    state.selectedId = id;
+    renderDiagram();
+    renderInspector(metaKey);
+  }
+
+  function populateChains() {
+    const def = FIGURES[state.fig];
+    chainSelect.innerHTML = '';
+    for (const ch of def.chains) {
+      const opt = document.createElement('option');
+      opt.value = ch.id;
+      opt.textContent = ch.label;
+      chainSelect.appendChild(opt);
+    }
+    chainSelect.value = state.chain;
+  }
+
+  function switchFigure(figId, focusNodeId = null) {
+    state.fig = figId;
+    state.chain = 'all';
+    state.selectedId = focusNodeId;
+    state.baseVb = parseVB(FIGURES[figId].viewBox);
+    state.vb = { ...state.baseVb };
+
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.fig === figId);
+    });
+    populateChains();
+    renderDiagram();
+
+    if (focusNodeId) {
+      const def = FIGURES[figId];
+      const hit = (def.nodes || []).find(n => n.id === focusNodeId)
+        || (def.lifelines || []).find(l => l.id === focusNodeId)
+        || (def.messages || []).find(m => m.id === focusNodeId);
+      renderInspector(hit ? hit.meta : null);
+    } else {
+      renderInspector(null);
+    }
+  }
+
+  // Event bindings
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchFigure(btn.dataset.fig));
+  });
+
+  chainSelect.addEventListener('change', () => {
+    state.chain = chainSelect.value;
+    if (state.chain === 'legacy' && !state.showDetail) {
+      state.showDetail = true;
+      detailBtn.classList.add('on');
+      detailBtn.textContent = '隐藏备用/遗留细节';
+    }
+    renderDiagram();
+  });
+
+  detailBtn.addEventListener('click', () => {
+    state.showDetail = !state.showDetail;
+    detailBtn.classList.toggle('on', state.showDetail);
+    detailBtn.textContent = state.showDetail ? '隐藏备用/遗留细节' : '展开备用/遗留细节';
+    renderDiagram();
+  });
+
+  function zoomBy(factor, cx = null, cy = null) {
+    const newW = Math.min(state.baseVb.w * 2.2, Math.max(state.baseVb.w * 0.35, state.vb.w * factor));
+    const newH = newW * (state.baseVb.h / state.baseVb.w);
+    const rx = cx === null ? 0.5 : cx;
+    const ry = cy === null ? 0.5 : cy;
+    state.vb.x += (state.vb.w - newW) * rx;
+    state.vb.y += (state.vb.h - newH) * ry;
+    state.vb.w = newW;
+    state.vb.h = newH;
+    applyVB();
+  }
+
+  document.getElementById('btn-zoom-in').addEventListener('click', () => zoomBy(0.82));
+  document.getElementById('btn-zoom-out').addEventListener('click', () => zoomBy(1.22));
+  document.getElementById('btn-fit').addEventListener('click', () => {
+    state.vb = { ...state.baseVb };
+    applyVB();
+  });
+  document.getElementById('btn-clear-sel').addEventListener('click', () => {
+    state.selectedId = null;
+    state.chain = 'all';
+    chainSelect.value = 'all';
+    renderDiagram();
+    renderInspector(null);
+  });
+
+  wrap.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    const rect = wrap.getBoundingClientRect();
+    const rx = (ev.clientX - rect.left) / rect.width;
+    const ry = (ev.clientY - rect.top) / rect.height;
+    zoomBy(ev.deltaY > 0 ? 1.12 : 0.89, rx, ry);
+  }, { passive: false });
+
+  wrap.addEventListener('mousedown', (ev) => {
+    if (ev.button !== 0) return;
+    state.dragging = true;
+    wrap.classList.add('dragging');
+    state.dragStart = { x: ev.clientX, y: ev.clientY, vbx: state.vb.x, vby: state.vb.y };
+  });
+
+  window.addEventListener('mousemove', (ev) => {
+    if (!state.dragging) return;
+    const rect = wrap.getBoundingClientRect();
+    const dx = (ev.clientX - state.dragStart.x) * (state.vb.w / rect.width);
+    const dy = (ev.clientY - state.dragStart.y) * (state.vb.h / rect.height);
+    state.vb.x = state.dragStart.vbx - dx;
+    state.vb.y = state.dragStart.vby - dy;
+    applyVB();
+  });
+
+  window.addEventListener('mouseup', () => {
+    state.dragging = false;
+    wrap.classList.remove('dragging');
+  });
+
+  svg.addEventListener('click', () => {
+    state.selectedId = null;
+    renderDiagram();
+    renderInspector(null);
+  });
+
+  // Boot
+  switchFigure('fig1');
+})();
+</script>
+</body>
+</html>

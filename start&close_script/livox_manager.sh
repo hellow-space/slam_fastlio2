@@ -11,7 +11,9 @@ start() {
     # 使用$$获取bash的真实PID，写入文件
     gnome-terminal --title="Livox_Driver" -- bash -c '
         echo $$ > '"$PID_FILE_LIVOX"'
-        cd ~/wsnew/ws_livox && source install/setup.sh && ros2 launch livox_ros_driver2 msg_MID360_launch.py
+        cd ~/wsnew/ws_livox && source install/setup.sh && \
+            env -u CYCLONEDDS_URI ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp \
+            ros2 launch livox_ros_driver2 msg_MID360_launch.py
         rm -f '"$PID_FILE_LIVOX"'
         exit
     ' &
@@ -21,7 +23,9 @@ start() {
     # 终端二：FAST_LIVO
     gnome-terminal --title="FAST_LIVO" -- bash -c '
         echo $$ > '"$PID_FILE_FAST"'
-        cd ~/wsnew/ws_livox && source install/setup.sh && ros2 launch fast_livo test1.py use_rviz:=true
+        cd ~/wsnew/ws_livox && source install/setup.sh && \
+            env -u CYCLONEDDS_URI ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp \
+            ros2 launch fast_livo test1.py use_rviz:=true
         rm -f '"$PID_FILE_FAST"'
         exit
     ' &

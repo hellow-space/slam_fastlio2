@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>机器狗抬高了，地面为什么没动？ · 高程交互实验</title>
+<style>
+:root{--ink:#102f40;--gray:#476273;--green:#006b61;--soft:#e1f3ef;--line:#d7e3e7;--orange:#ae5008;--blue:#225e9a}
+*{box-sizing:border-box}body{margin:0;background:#eff4f5;color:var(--ink);font:16px/1.6 "Noto Sans CJK SC","Microsoft Yahei",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1270px;margin:auto;padding:24px 30px 36px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(23px,3vw,32px);letter-spacing:.4px}h2{font-size:20px}h3{font-size:17px}small,.sub{font-size:14px;color:var(--gray)}
+header,.row,.tags,.options,.bar,.steps{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.row{justify-content:space-between}
+header{margin-bottom:16px}.tag{font-size:13px;background:var(--soft);color:var(--green);padding:5px 12px;border-radius:20px;font-weight:600}
+article,.control,.graph{background:#fff;border:1px solid var(--line);border-radius:15px;padding:20px 22px;min-width:0}
+.lab{display:grid;grid-template-columns:minmax(306px,32%) minmax(0,1fr);gap:14px}
+button{border:1px solid #b9cdd3;background:white;border-radius:8px;padding:8px 13px;cursor:pointer;font:inherit;font-size:14px;color:var(--ink);font-weight:600}
+button:hover{background:#eff7f7}button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #4293ed;outline-offset:2px}
+.options{margin:8px 0}.options button{flex:1;padding:8px 4px}.control h3{font-size:15px}
+.field{padding-top:13px;border-top:1px solid var(--line);margin-top:12px}
+input[type=range]{width:100%;margin:10px 0 0;cursor:pointer;accent-color:var(--green)}output,.num{font-weight:700;color:var(--green);font-size:18px}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--gray)}
+#reset{padding:4px 10px;font-size:13px;color:var(--gray)}
+svg{width:100%;display:block;font-family:inherit;font-weight:600}
+.graph{padding:15px 18px;display:flex;flex-direction:column;justify-content:space-between}.graph h2{font-size:17px}
+.readings{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.readings div{padding:10px 12px;background:#f0f5f8;border-radius:9px}
+.readings span{display:block;font-size:13px;color:var(--gray)}.readings b{display:block;font-size:21px;white-space:nowrap}
+.readings div:last-child{background:var(--soft);color:var(--green)}
+.hint{background:#e6f4f1;border-left:3px solid #007e70;padding:9px 13px;margin-top:12px;font-size:15px}
+article{margin-top:14px}.steps{margin:10px 0 0;gap:8px;font-size:14px;color:var(--gray)}
+.steps b{color:var(--ink);background:#f0f5f8;padding:5px 9px;border-radius:6px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:17px 26px;margin-top:14px}.cols>div{min-width:0}
+.eq{background:#f2f6f8;border-radius:9px;padding:10px 13px;margin:8px 0;font-size:15px;overflow-wrap:anywhere}
+p{margin:7px 0 0}strong{color:var(--green)}.em{color:var(--orange)}
+details{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}summary{cursor:pointer;font-weight:600;color:var(--blue)}
+code{font-size:.94em;overflow-wrap:anywhere}.terrain{display:grid;grid-template-columns:1.15fr 275px 1fr;gap:25px;align-items:center;margin-top:13px}
+#cells{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:5px}
+#cells div{text-align:center;padding:11px 0;border-radius:6px;background:#def1ec;color:#005f52;font-weight:700}
+#cells .top{background:#ffe6c8;color:#873f05}#cells .blank{background:#e5e9ed;color:#516574}#cells div:nth-child(5){box-shadow:inset 0 0 0 2px #244452}
+#score{font-size:25px;font-weight:800}#decision{border-radius:10px;padding:13px 15px;background:#edf5f3}
+#decision.hit{background:#fff0df;color:#8d4003}#reason{font-size:14px}
+footer{font-size:13px;color:var(--gray);margin-top:16px}a{color:var(--blue)}.smallbtn button{font-size:13px}
+@media(max-width:940px){main{padding:15px}.lab{grid-template-columns:1fr}.control{display:grid;grid-template-columns:1fr 1fr;gap:12px 22px}.field{margin:0;padding:0;border:0}.terrain{grid-template-columns:1fr 1fr}.terrain>div:last-child{grid-column:1/-1}}
+@media(max-width:630px){main{padding:10px}article,.graph,.control{padding:13px}.cols,.control,.terrain{grid-template-columns:1fr}.readings{grid-template-columns:1fr 1fr}.field{padding-top:6px}.graph{gap:10px}.terrain{gap:10px}.graph .sub{font-size:12px}h2{font-size:18px}.eq{font-size:14px}}
+</style>
+</head><body>
+<main>
+<header><div><h1>机器狗抬高了，地面为什么没动？</h1><div class="sub">先拖动机身高度，再切换首次定位姿态。始终盯着地上的同一个点 P。</div></div>
+<div class="tags"><span class="tag">离线几何示意 · 不连接 ROS</span><button id="reset">恢复示例</button></div></header>
+<div class="lab">
+<div class="control">
+<div><h3>① 首次定位时的机身离地高度</h3>
+<div class="options"><button id="low" aria-pressed="true">趴姿 5 cm</button><button id="high" aria-pressed="false">站姿 25 cm</button></div>
+<small>比较两次独立初始化。切换这里仅改变地图零点，不移动机器狗。</small></div>
+<div class="field"><div class="row"><h3><label for="h">② 当前机身离地高度</label></h3><output id="hv" for="h"></output></div>
+<input type="range" id="h" min="5" max="30" step="1" value="25"><div class="ticks"><span>低姿 5</span><span>30 cm</span></div>
+<div class="options smallbtn"><button id="down">回到趴姿</button><button id="up">起身至 25 cm</button></div></div>
+<div class="field"><div class="row"><h3><label for="pitch">③ 机身俯仰</label></h3><output id="pv" for="pitch"></output></div>
+<input type="range" id="pitch" min="-10" max="10" step="1" value="0"><div class="ticks"><span>抬头 −10°</span><span>水平</span><span>低头 +10°</span></div></div>
+<div class="field"><div class="row"><h3><label for="step">④ 台阶高度</label></h3><output id="sv" for="step"></output></div>
+<input type="range" id="step" min="0" max="45" value="35"><div class="ticks"><span>平地</span><span>阈值 30 cm</span><span>45 cm</span></div></div>
+</div>
+<div class="graph">
+<div class="row"><h2>侧视图 · 地板固定</h2><span class="sub">橙色虚线为 map 的 Z = 0</span></div>
+<svg viewBox="0 0 800 322" role="img" aria-label="侧视图，展示机身、雷达、地面固定采样点 P 与台阶的关系">
+<defs><pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M0 26V0H26" fill="none" stroke="#e3ecf0" stroke-width="1"/></pattern>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#205c9a"/></marker></defs>
+<rect x="4" y="8" width="792" height="269" rx="11" fill="url(#grid)"/>
+<path d="M9 277H791V292H9Z" fill="#deebe9"/><path d="M9 277H791" stroke="#50766f" stroke-width="3"/>
+<path id="ledge" fill="#fadbb7" stroke="#ad5711" stroke-width="2"/>
+<text id="ledgeText" x="714" text-anchor="middle" fill="#984908" font-size="16"></text>
+<path id="legs" fill="none" stroke="#476675" stroke-linejoin="round" stroke-linecap="round" stroke-width="12"/>
+<g fill="#e0ecf0" stroke="#173749" stroke-width="9"><circle cx="91" cy="254" r="18"/><circle cx="236" cy="254" r="18"/></g>
+<g id="body"><path d="M28 -30 L96 -81 L139 -81" stroke="#456374" stroke-width="9" fill="none" stroke-linejoin="round"/>
+<rect x="-93" y="-46" width="184" height="31" rx="11" fill="#006c61"/><path d="M-79 -38H-30" stroke="#6ad1be" stroke-width="4"/>
+<g transform="translate(139.1 -80.6) rotate(30)"><rect x="-19" y="-15" width="38" height="29" rx="7" fill="#173749"/><rect x="8" y="-10" width="10" height="19" rx="3" fill="#30cebe"/></g></g>
+<path id="zero" stroke="#bd650f" stroke-width="2.5" stroke-dasharray="8 6"/>
+<text id="zeroText" x="12" fill="#984908" font-size="15"></text>
+<circle id="base" cx="166" r="6" fill="white" stroke="#08776b" stroke-width="3"/>
+<path id="baseLine" stroke="#00756b" stroke-width="1.8" fill="none"/>
+<text id="bodyText" x="15" fill="#00665d" font-size="15"></text>
+<path id="axis" stroke="#7896a8" stroke-dasharray="5 4" stroke-width="2"/>
+<path id="beam" stroke="#205c9a" stroke-width="3" marker-end="url(#arrow)"/>
+<circle id="origin" r="5" fill="#fff" stroke="#205c9a" stroke-width="2.5"/>
+<text id="sensorText" font-size="16" fill="#173749"></text>
+<text id="rangeText" font-size="16" fill="#205c9a"></text>
+<circle cx="517" cy="277" r="6" fill="#2065a6" stroke="white" stroke-width="2"/>
+<text x="517" y="312" text-anchor="middle" fill="#205c9a" font-size="16">固定地面点 P</text>
+<text x="9" y="312" fill="#476273" font-size="14">物理地面</text>
+<text x="790" y="312" text-anchor="end" fill="#476273" font-size="14">向前 →</text>
+</svg>
+<div class="readings">
+<div><span>雷达离地</span><b id="sensorH"></b></div>
+<div><span>机身在 map 的 Z</span><b id="baseZ"></b></div>
+<div><span>P 相对雷达的竖直差</span><b id="deltaZ"></b></div>
+<div><span>P 发布的高程</span><b id="groundZ"></b></div></div>
+<div class="hint" id="explain" aria-live="polite"></div>
+</div></div>
+
+<article>
+<h2>追踪一个点 · 从雷达回波到高程格</h2>
+<div class="steps"><b>/livox/lidar + /livox/imu</b> → <b>FAST-LIVO2</b> → <b>/cloud_registered</b> → <b>map</b> → <b>elevation</b> → <b>HeightObstacle</b></div>
+<div class="cols">
+<div><h3>1　雷达先量斜距和方向</h3>
+<p>地面点 P 固定在机身原点前方 135 cm。雷达前移 53.5 cm、上移 31 cm，随机身俯仰；雷达自身向下安装 30°。以下仅取前后与竖直两个方向。</p>
+<div id="raw" class="eq"></div>
+<small>雷达局部 Z 沿倾斜的雷达轴，和世界竖直差不同。蓝线是到 P 的视线，灰虚线是雷达前向轴。</small></div>
+<div><h3>2　里程计把点放回空间</h3>
+<p>FAST-LIVO2 用 IMU 和点云估计运动、去畸变、配准。已配准点处于 camera_init；首次定位后，用 map ← camera_init 变换得到地图坐标。</p>
+<div class="eq" id="world"></div>
+<small>这里用等价的侧视几何解释结果。真实计算使用三维旋转和平移，不能把倾斜雷达的原始 Z 直接相加。</small></div>
+<div><h3>3　移动高程图保存相对高度</h3>
+<p>高程图跟随机身。地图中心升高时，每个保留格的内部相对高度要减去同样的升高量，静止地面在内部看起来更低。</p>
+<div class="eq" id="internal"></div>
+<small>高程节点还会查实际传感器位姿，用于距离、噪声和可见性计算。融合多帧后，格内值不一定等于单个回波。</small></div>
+<div><h3>4　发布时把地图中心高度加回来</h3>
+<p>发布到 /elevation_mapping_node/elevation_map 的 elevation 层保存 map 下的高程。它可以是负值；零点默认取首次定位时的机身原点。</p>
+<div class="eq" id="publish"></div>
+<small>上面的数值是竖直方向的理想几何。为方便读数使用厘米，实际 ROS 数据以米表示。</small></div>
+</div>
+<details><summary>展开查看坐标系与计算式</summary>
+<p><code>map → camera_init → aft_mapped → base_link → line_frame → livox_frame</code></p>
+<p>用 h₀ 表示首次定位的机身离地高度，h 是现在的高度，θ 表示低头角。雷达离地 H = h + 31 cos θ − 53.5 sin θ。雷达在 map 的高度为 H − h₀。地面点竖直差为 −H，故地面高程为 (H − h₀) + (−H) = −h₀。</p>
+<p>示意按名义安装位置画出，未模拟 IMU 与雷达的原点差、真实光束扫描、车体遮挡、时间误差、地图量化与噪声。机身原点不是外壳底边。坐标轴方向按 ROS 常用的前向 X、向上 Z 表示。</p></details>
+</article>
+
+<article><h2>5　障碍层比较邻域高差</h2>
+<div class="terrain">
+<div><p>选择同一个台阶边缘的 3 × 3 个样本。有框的中心格是待判断位置，采样间距 10 cm。右列代表台阶顶，左侧代表地面。</p>
+<div class="options smallbtn"><button id="flat">平地</button><button id="short">20 cm 台阶</button><button id="tall">35 cm 台阶</button></div>
+<label><input id="unknown" type="checkbox"> 模拟中心及周围共 5 格缺测</label><br><label><input id="mixed" type="checkbox"> 仅左侧两列少补偿 20 cm</label></div>
+<div><div class="sub">邻域高程 · cm</div><div id="cells"></div></div>
+<div id="decision"><div class="sub">有效格最高值 − 最低值</div><div id="score"></div><h3 id="verdict"></h3><div id="reason"></div></div>
+</div>
+<p class="hint">试试切换趴姿和站姿定位。每格高程会一起移动，但已知格的最高值减最低值不变。把台阶调为 20 cm，再勾选“仅左侧两列少补偿 20 cm”。这是假设局部数据出错的反例，只影响此处的九宫格。</p>
+<details><summary>这和真实 Nav2 代价地图有什么区别？</summary><p>模型假设邻域位于图内，且在启动未知区忽略范围之外，台阶两个面均有采样。你的局部 HeightObstacle 配置对中心未知且样本内至少 5 格未知的区域另有处理；全局配置关闭这一条。高程图名义大小为 7 m × 7 m，分辨率 10 cm，局部代价地图分辨率 5 cm。真实代价还受输入时效、栅格投影、膨胀和其他图层影响。本演示的结果只描述该邻域规则，不能用来决定能否通行。</p></details>
+</article>
+<article><h2>三个值得对照的现场现象</h2>
+<p><strong>原地起身</strong>　比较同一世界位置。机身 Z 应上升，固定地面的高程应大致不变；即使某个采样点消失，也不能把未知当作零高程。</p>
+<p><strong>换姿态首次定位</strong>　不同运行间的整幅图可能相差一个常数。当前代码再次点初始定位会保留原有高度零点，不会复现切换按钮的效果。</p>
+<p><strong>局部出现假台阶</strong>　检查是否混入旧坐标基准、俯仰或时间对齐误差、遮挡、盲区或多帧融合残留。即使真实地形没有变，不同位置的误差也可能改变局部高差。</p>
+</article>
+<footer>基于本地 FAST-LIVO2 nav_test、initial_pose_tf、elevation_mapping_cupy raw 与 nav2_params_height_obstacle 配置制作。示例高度与台阶为教学假设。<a href="standing_navigation.html">回看启动顺序图</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), text=(id,v)=>$(id).textContent=v;
+const attr=(id,o)=>Object.entries(o).forEach(([k,v])=>$(id).setAttribute(k,v));
+const path=(id,d)=>attr(id,{d});
+const fmt=n=>String(Math.round(n*10)/10).replace('-','−'), sign=n=>(n>0?'+':'')+fmt(n);
+let ref=5;
+function paint(){
+ const h=+$('h').value,p=+$('pitch').value,s=+$('step').value,t=p*Math.PI/180,a=t+Math.PI/6;
+ const H=h+31*Math.cos(t)-53.5*Math.sin(t),X=53.5*Math.cos(t)+31*Math.sin(t);
+ const dx=135-X,dist=Math.hypot(dx,H),lx=Math.cos(a)*dx+Math.sin(a)*H,lz=Math.sin(a)*dx-Math.cos(a)*H;
+ const z=h-ref,base=277-2.6*h,zero=277-2.6*ref,sx=166+X*2.6,sy=277-H*2.6;
+ $('low').setAttribute('aria-pressed',ref===5);$('high').setAttribute('aria-pressed',ref===25);
+ text('hv',h+' cm');text('pv',sign(p)+'°');text('sv',s+' cm');
+ attr('body',{transform:'translate(166 '+base+') rotate('+p+')'});
+ attr('base',{cy:base});attr('origin',{cx:sx,cy:sy});
+ const joint=u=>(166+u*Math.cos(t)+30*Math.sin(t))+' '+(base+u*Math.sin(t)-30*Math.cos(t));
+ path('legs','M'+joint(-63)+'L134 '+((base+224)/2)+'L91 254 M'+joint(63)+'L198 '+((base+224)/2)+'L236 254');
+ path('zero','M9 '+zero+'H792');attr('zeroText',{y:zero-7});text('zeroText','Z = 0');
+ attr('bodyText',{y:base-69});text('bodyText','base_link');path('baseLine','M94 '+(base-74)+'H166V'+(base-8));
+ const axisLen=Math.min(182,(277-sy)/Math.sin(a));path('axis','M'+sx+' '+sy+'l'+(axisLen*Math.cos(a))+' '+(axisLen*Math.sin(a)));
+ path('beam','M'+sx+' '+sy+'L517 277');
+ attr('sensorText',{x:sx-32,y:sy-29});text('sensorText','雷达离地 '+fmt(H)+' cm');
+ attr('rangeText',{x:(sx+517)/2+22,y:(sy+277)/2-16});text('rangeText','斜距 '+fmt(dist)+' cm');
+ const topY=277-2.6*s;path('ledge','M639 277V'+topY+'H789V277Z');attr('ledgeText',{y:topY-12});text('ledgeText',s?'台阶 '+s+' cm':'平地');
+ text('sensorH',fmt(H)+' cm');text('baseZ',sign(z)+' cm');text('deltaZ',fmt(-H)+' cm');text('groundZ',fmt(-ref)+' cm');
+ text('explain','首次定位时机身离地 '+ref+' cm。现在机身'+(z>0?'升高 '+z+' cm':z<0?'降低 '+(-z)+' cm':'回到初始高度')+'，同一地面点 P 的地图高程仍是 '+fmt(-ref)+' cm。');
+ text('raw','雷达局部坐标　X = '+fmt(lx)+' cm，Z = '+fmt(lz)+' cm。旋转回水平坐标后，竖直差 = '+fmt(-H)+' cm。');
+ text('world','雷达在 map 的 Z = '+fmt(H)+' − '+ref+' = '+fmt(H-ref)+' cm。地面 Z = '+fmt(H-ref)+' − '+fmt(H)+' = '+fmt(-ref)+' cm。');
+ text('internal','地图中心 Z = '+sign(z)+' cm。地面相对中心 = '+fmt(-ref)+' − ('+fmt(z)+') = '+fmt(-h)+' cm。');
+ text('publish','发布高程 = 相对高度 + 中心 Z = '+fmt(-h)+' + ('+fmt(z)+') = '+fmt(-ref)+' cm。');
+ const missing=$('unknown').checked, mixed=$('mixed').checked;
+ const vals=Array.from({length:9},(_,i)=>missing&&[1,3,4,5,7].includes(i)?null:(i%3===2?s:(mixed?-20:0))-ref);
+ $('cells').replaceChildren(...vals.map((v,i)=>{const d=document.createElement('div');d.textContent=v===null?'未知':fmt(v);d.className=v===null?'blank':i%3===2&&s?'top':'';return d}));
+ const valid=vals.filter(v=>v!==null),max=Math.max(...valid),min=Math.min(...valid),diff=max-min;
+ text('score',fmt(max)+' − ('+fmt(min)+') = '+diff+' cm');
+ $('decision').classList.toggle('hit',diff>=30||missing);
+ text('verdict',diff>=30?'达到高差阈值':missing?'触发局部未知区规则':'未触发这两条规则');
+ text('reason',mixed?'假设右列保留正确高程，左侧两列误低 20 cm。局部误差使高差从 '+s+' 增至 '+diff+' cm。':diff>=30?'邻域高差 ≥ 30 cm，标记障碍。':missing?'中心未知，且 9 个样本中共 5 个未知。':'高差低于 30 cm，且示例没有缺测。');
+}
+for(const id of ['h','pitch','step','unknown','mixed'])$(id).oninput=paint;
+for(const [id,v] of [['low',5],['high',25]])$(id).onclick=()=>{ref=v;paint()};
+for(const [id,k,v] of [['down','h',5],['up','h',25],['flat','step',0],['short','step',20],['tall','step',35]])$(id).onclick=()=>{$(k).value=v;paint()};
+$('reset').onclick=()=>{ref=5;$('pitch').value=0;$('h').value=25;$('step').value=35;$('unknown').checked=false;$('mixed').checked=false;paint()};
+paint();
+</script></body></html>

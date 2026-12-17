@@ -1,0 +1,50 @@
+diff --git a/ws_livox/src/FAST-LIVO2-master/include/LIVMapper.h b/ws_livox/src/FAST-LIVO2-master/include/LIVMapper.h
+--- a/ws_livox/src/FAST-LIVO2-master/include/LIVMapper.h
++++ b/ws_livox/src/FAST-LIVO2-master/include/LIVMapper.h
+@@ -17,6 +17,7 @@
+ #include "IMU_Processing.h"
+ #include "vio.h"
+ #include "preprocess.h"
++#include "range_filter.hpp"
+ #ifdef PRE_ROS_IRON
+ #include <cv_bridge/cv_bridge.h>
+ #else
+@@ -96,6 +97,7 @@
+   double blind_rgb_points = 0.0;
+   double last_timestamp_lidar = -1.0, last_timestamp_imu = -1.0, last_timestamp_img = -1.0;
+   double filter_size_surf_min = 0;
++  fast_livo::RangeFilter range_filter;
+   double filter_size_pcd = 0;
+   double _first_lidar_time = 0.0;
+   double match_time = 0, solve_time = 0, solve_const_H_time = 0;
+diff --git a/ws_livox/src/FAST-LIVO2-master/src/LIVMapper.cpp b/ws_livox/src/FAST-LIVO2-master/src/LIVMapper.cpp
+--- a/ws_livox/src/FAST-LIVO2-master/src/LIVMapper.cpp
++++ b/ws_livox/src/FAST-LIVO2-master/src/LIVMapper.cpp
+@@ -225,6 +225,19 @@
+   this->node->get_parameter("publish.pub_scan_num", pub_scan_num);
+   this->node->get_parameter("publish.pub_effect_point_en", pub_effect_point_en);
+   this->node->get_parameter("publish.dense_map_en", dense_map_en);
++
++  range_filter.enabled = try_declare.template operator()<bool>("lio.range_filter_en", true);
++  range_filter.start_m = try_declare.template operator()<double>("lio.range_filter_start", range_filter.start_m);
++  range_filter.keep_ratio = try_declare.template operator()<double>("lio.range_filter_keep_ratio", range_filter.keep_ratio);
++  // Sparse publishing shares feats_down_body. Keep it and visual modes unchanged.
++  if (range_filter.enabled && (!range_filter.valid() || !dense_map_en || img_en))
++  {
++    RCLCPP_WARN(node->get_logger(), "Range filter disabled: require dense LIO, start > 0 and 0 < keep_ratio <= 1");
++    range_filter.enabled = false;
++  }
++  if (range_filter.enabled)
++    RCLCPP_INFO(node->get_logger(), "LIO range filter: start %.2f m, keep %.3f per direction",
++                range_filter.start_m, range_filter.keep_ratio);
+ 
+   p_pre->blind_sqr = p_pre->blind * p_pre->blind;
+ }
+@@ -483,6 +496,7 @@
+ 
+   downSizeFilterSurf.setInputCloud(feats_undistort);
+   downSizeFilterSurf.filter(*feats_down_body);
++  range_filter.apply(*feats_down_body);
+   
+   double t_down = omp_get_wtime();
+   LIO_DIAG_END(diag_down);

@@ -1,6 +1,7 @@
 #!/bin/bash
 
 SESSION="livo_system"
+ROS_SETUP="unset CYCLONEDDS_URI && export ROS_DOMAIN_ID=52 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"
 
 # 如果旧 session 存在，先关掉
 if tmux has-session -t "$SESSION" 2>/dev/null; then
@@ -24,6 +25,7 @@ tmux select-pane -t "$SESSION:0.0" -T "Livox Driver"
 tmux send-keys -t "$SESSION:0.0" \
 "cd ~/wsnew/ws_livox && \
 source install/setup.bash && \
+$ROS_SETUP && \
 ros2 launch livox_ros_driver2 msg_MID360_launch.py" C-m
 
 sleep 2
@@ -39,6 +41,7 @@ tmux select-pane -t "$SESSION:0.1" -T "FAST-LIVO2"
 tmux send-keys -t "$SESSION:0.1" \
 "cd ~/wsnew/ws_livox && \
 source install/setup.bash && \
+$ROS_SETUP && \
 ros2 launch fast_livo nav_test.py" C-m
 
 sleep 2
@@ -54,6 +57,7 @@ tmux select-pane -t "$SESSION:0.2" -T "PCL"
 tmux send-keys -t "$SESSION:0.2" \
 "cd /home/nvidia/MPPI_3dnavi && \
 source install/setup.bash && \
+$ROS_SETUP && \
 ros2 launch fishbot_navigation2 pcl_to_scan.launch.py" C-m
 
 

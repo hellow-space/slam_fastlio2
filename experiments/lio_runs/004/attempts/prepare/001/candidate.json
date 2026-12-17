@@ -1,0 +1,16 @@
+{
+  "argv": [
+    "git",
+    "-C",
+    "/home/nvidia/wsnew",
+    "worktree",
+    "add",
+    "--detach",
+    "/tmp/lio-benchmark-yhyesfei/candidate",
+    "bcc31ec3a59a3dc041c6dbf887596f954b5911bf"
+  ],
+  "cwd": "/home/nvidia/wsnew",
+  "start_unix_s": 1797409646.219133,
+  "exit_code": 0,
+  "end_unix_s": 1797409648.2150679
+}

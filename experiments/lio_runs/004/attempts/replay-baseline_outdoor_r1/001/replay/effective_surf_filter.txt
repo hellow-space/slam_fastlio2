@@ -1,0 +1,3 @@
+Double value is: 0.15
+1797410031.902901 [176]       ros2: selected interface "lo" is not multicast-capable: disabling multicast
+1797410032.660252 [176]       ros2: selected interface "lo" is not multicast-capable: disabling multicast

@@ -1,0 +1,22 @@
+[INFO] [1797410365.051677880] [laserMapping]: LIO range filter: start 15.00 m, keep 0.500 per direction
+[INFO] [1797410365.052193385] [laserMapping]: Found parameter: camera.model, value: Pinhole
+[INFO] [1797410365.052232394] [laserMapping]: Found parameter: camera.width, value: 1280
+[INFO] [1797410365.052251115] [laserMapping]: Found parameter: camera.height, value: 1024
+[INFO] [1797410365.052268235] [laserMapping]: Found parameter: camera.scale, value: 0.500000
+[INFO] [1797410365.052286220] [laserMapping]: Found parameter: camera.fx, value: 1293.569440
+[INFO] [1797410365.052301452] [laserMapping]: Found parameter: camera.fy, value: 1293.315500
+[INFO] [1797410365.052315949] [laserMapping]: Found parameter: camera.cx, value: 626.913590
+[INFO] [1797410365.052329965] [laserMapping]: Found parameter: camera.cy, value: 522.799224
+[INFO] [1797410365.052343150] [laserMapping]: Found parameter: camera.d0, value: -0.076160
+[INFO] [1797410365.052356654] [laserMapping]: Found parameter: camera.d1, value: 0.123001
+[INFO] [1797410365.052370159] [laserMapping]: Found parameter: camera.d2, value: -0.001130
+[INFO] [1797410365.052387599] [laserMapping]: Found parameter: camera.d3, value: 0.000251
+[INFO] [1797410365.063621789] [laserMapping]: LIO diagnostics: /home/nvidia/wsnew/experiments/lio_runs/004/attempts/replay-candidate_outdoor_r2/001/replay/timing/run_1797410365063085548_79286/events.csv (enabled)
+[INFO] [1797410371.809272973] []: IMU Initializing: 3.3 %
+[WARN] [1797410371.809366192] []: Reset ImuProcess
+[INFO] [1797410371.898492494] []: IMU Initializing: 26.7 %
+[INFO] [1797410371.986786993] []: IMU Initializing: 90.0 %
+[INFO] [1797410371.986919221] []: IMU Initials: Gravity: 0.0089 0.0292 -9.8100 0.9926; acc covarience: 0.20000000 0.20000000 0.20000000; gry covarience: 0.50000000 0.50000000 0.50000000 
+
+[INFO] [1797410371.986959351] []: IMU Initials: ba covarience: 0.00010000 0.00010000 0.00010000; bg covarience: 0.00010000 0.00010000 0.00010000
+[INFO] [1797410526.034310966] [rclcpp]: signal_handler(SIGINT/SIGTERM)

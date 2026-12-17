@@ -1,0 +1,21 @@
+[INFO] [1797410532.949720789] [laserMapping]: Found parameter: camera.model, value: Pinhole
+[INFO] [1797410532.949947357] [laserMapping]: Found parameter: camera.width, value: 1280
+[INFO] [1797410532.949981054] [laserMapping]: Found parameter: camera.height, value: 1024
+[INFO] [1797410532.950008543] [laserMapping]: Found parameter: camera.scale, value: 0.500000
+[INFO] [1797410532.950028896] [laserMapping]: Found parameter: camera.fx, value: 1293.569440
+[INFO] [1797410532.950045632] [laserMapping]: Found parameter: camera.fy, value: 1293.315500
+[INFO] [1797410532.950061569] [laserMapping]: Found parameter: camera.cx, value: 626.913590
+[INFO] [1797410532.950218374] [laserMapping]: Found parameter: camera.cy, value: 522.799224
+[INFO] [1797410532.950249159] [laserMapping]: Found parameter: camera.d0, value: -0.076160
+[INFO] [1797410532.950275208] [laserMapping]: Found parameter: camera.d1, value: 0.123001
+[INFO] [1797410532.950291369] [laserMapping]: Found parameter: camera.d2, value: -0.001130
+[INFO] [1797410532.950305545] [laserMapping]: Found parameter: camera.d3, value: 0.000251
+[INFO] [1797410532.960262530] [laserMapping]: LIO diagnostics: /home/nvidia/wsnew/experiments/lio_runs/004/attempts/replay-baseline_outdoor_r2/001/replay/timing/run_1797410532959721615_81528/events.csv (enabled)
+[INFO] [1797410539.721430375] []: IMU Initializing: 3.3 %
+[WARN] [1797410539.721512234] []: Reset ImuProcess
+[INFO] [1797410539.811321875] []: IMU Initializing: 33.3 %
+[INFO] [1797410539.900240541] []: IMU Initializing: 96.7 %
+[INFO] [1797410539.900383458] []: IMU Initials: Gravity: 0.0089 0.0310 -9.8099 0.9927; acc covarience: 0.20000000 0.20000000 0.20000000; gry covarience: 0.50000000 0.50000000 0.50000000 
+
+[INFO] [1797410539.900417379] []: IMU Initials: ba covarience: 0.00010000 0.00010000 0.00010000; bg covarience: 0.00010000 0.00010000 0.00010000
+[INFO] [1797410693.934293852] [rclcpp]: signal_handler(SIGINT/SIGTERM)

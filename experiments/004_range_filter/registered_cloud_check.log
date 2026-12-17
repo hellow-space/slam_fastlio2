@@ -1,0 +1,3 @@
+Offline reconstruction from 2026-12-16 15:28:16 registered clouds, PCL VoxelGrid 0.15 m, not raw replay
+frames=139 dense=2388990 candidates=1552544 kept=1329296 near=1093113 near_dropped=0
+mean_before=11169.4 mean_after=9563.28 reduction_percent=14.3795

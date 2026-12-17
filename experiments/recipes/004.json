@@ -1,0 +1,49 @@
+{
+  "scheme_id": "004",
+  "reference": "用户方案004，15米外按方向保留约半，保留稠密感知点云",
+  "hypothesis": "在001＋002＋003上只减少远点定位候选量，降低室外40–100秒完整处理P95，核对状态年龄、输入、队列及位姿回归。",
+  "patch": "experiments/004_range_filter/candidate.patch",
+  "allowed_files": [
+    "ws_livox/src/FAST-LIVO2-master/include/LIVMapper.h",
+    "ws_livox/src/FAST-LIVO2-master/src/LIVMapper.cpp"
+  ],
+  "baseline_ref": "bcc31ec3a59a3dc041c6dbf887596f954b5911bf",
+  "output_root": "experiments/lio_runs",
+  "common_patch": "experiments/pr465/offline_shutdown_common.patch",
+  "ros_setup": "/opt/ros/humble/setup.bash",
+  "overlay_setup": "/home/nvidia/wsnew/ws_livox/install/setup.bash",
+  "build_jobs": 2,
+  "repetitions": 2,
+  "minimum_successful_pairs": 2,
+  "target_ms": 80,
+  "warmup_seconds": 5,
+  "high_load_start_s": 40,
+  "high_load_end_s": 100,
+  "post_play_seconds": 30,
+  "surf_filter": 0.15,
+  "bags": {
+    "outdoor": {
+      "path": "/home/nvidia/fastlivo_timing/outdoor_bags/handheld_20261115_202612"
+    }
+  },
+  "regression_gates": {
+    "successful_source_scan_sets": "identical after source warmup5s; duplicate keys forbidden",
+    "inputs": "all recorded lidar/imu callbacks present; full_cycle count >= lidar messages-1; publish/diagnostic/successful cycle counts equal",
+    "tf_odom_position_max_m": 1e-12,
+    "tf_odom_quaternion_component_max": 1e-12,
+    "paired_pose_max_m": 1e-09,
+    "paired_quaternion_component_max": 1e-12,
+    "outdoor_high_load_wall_mapped_age_p95_candidate_max": "baseline p95 + 5 ms",
+    "outdoor_high_load_lidar_q_max_candidate_max": "baseline max + 1",
+    "wall_output_interval_p95_candidate_max": "baseline p95 + 5 ms",
+    "state_age_validity": "Audit nonfinite/negative raw ages and /clock EOF; use existing steady-mapped age for tail, not frozen clock freshness",
+    "absolute_accuracy": "unmeasured; no accuracy certification",
+    "performance_claim": "mean <=80ms is average only; p95 <=80ms is 95-percent budget; baseline reproduction reported separately"
+  },
+  "record_ledger": true,
+  "openmp_threads": {
+    "baseline": 8,
+    "candidate": 8
+  },
+  "require_p95_target": true
+}

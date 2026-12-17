@@ -1,0 +1,4 @@
+[INFO] [1797410537.606872018] [rosbag2_storage]: Opened database '/home/nvidia/fastlivo_timing/outdoor_bags/handheld_20261115_202612/handheld_20261115_202612_0.db3' for READ_ONLY.
+[INFO] [1797410537.607002966] [rosbag2_player]: Set rate to 1
+[INFO] [1797410537.612909379] [rosbag2_player]: Sleep 2000000000 ns
+[INFO] [1797410539.613721682] [rosbag2_storage]: Opened database '/home/nvidia/fastlivo_timing/outdoor_bags/handheld_20261115_202612/handheld_20261115_202612_0.db3' for READ_ONLY.

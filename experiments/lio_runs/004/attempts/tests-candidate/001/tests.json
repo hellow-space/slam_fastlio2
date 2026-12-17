@@ -1,0 +1,16 @@
+{
+  "argv": [
+    "/usr/bin/python3.10",
+    "-B",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "/tmp/lio-benchmark-yhyesfei/candidate/ws_livox/src/FAST-LIVO2-master/tests",
+    "-v"
+  ],
+  "cwd": "/tmp/lio-benchmark-yhyesfei/candidate",
+  "start_unix_s": 1797410024.2423449,
+  "exit_code": 0,
+  "end_unix_s": 1797410025.8297174
+}
