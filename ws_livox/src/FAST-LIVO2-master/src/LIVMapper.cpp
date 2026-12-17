@@ -226,6 +226,19 @@ void LIVMapper::readParameters(rclcpp::Node::SharedPtr &node)
   this->node->get_parameter("publish.pub_effect_point_en", pub_effect_point_en);
   this->node->get_parameter("publish.dense_map_en", dense_map_en);
 
+  range_filter.enabled = try_declare.template operator()<bool>("lio.range_filter_en", false);
+  range_filter.start_m = try_declare.template operator()<double>("lio.range_filter_start", range_filter.start_m);
+  range_filter.keep_ratio = try_declare.template operator()<double>("lio.range_filter_keep_ratio", range_filter.keep_ratio);
+  // Sparse publishing shares feats_down_body. Keep it and visual modes unchanged.
+  if (range_filter.enabled && (!range_filter.valid() || !dense_map_en || img_en))
+  {
+    RCLCPP_WARN(node->get_logger(), "Range filter disabled: require dense LIO, start > 0 and 0 < keep_ratio <= 1");
+    range_filter.enabled = false;
+  }
+  if (range_filter.enabled)
+    RCLCPP_INFO(node->get_logger(), "LIO range filter: start %.2f m, keep %.3f per direction",
+                range_filter.start_m, range_filter.keep_ratio);
+
   p_pre->blind_sqr = p_pre->blind * p_pre->blind;
 }
 
@@ -483,6 +496,7 @@ void LIVMapper::handleLIO()
 
   downSizeFilterSurf.setInputCloud(feats_undistort);
   downSizeFilterSurf.filter(*feats_down_body);
+  range_filter.apply(*feats_down_body);
   
   double t_down = omp_get_wtime();
   LIO_DIAG_END(diag_down);
@@ -1638,6 +1652,129 @@ template <typename T> void LIVMapper::set_posestamp(T &out)
   out.orientation.w = geoQuat.w;
 }
 
+void LIVMapper::recordLioHealth(double pub_now_s, double scan_end_s)
+{
+  const auto now_tp = std::chrono::steady_clock::now();
+  if (!lio_health_initialized_)
+  {
+    lio_health_initialized_ = true;
+    lio_health_window_start_ = now_tp;
+    lio_health_ages_.reserve(64);
+  }
+
+  ++lio_health_frames_;
+
+  if (scan_end_s > 0.0)
+  {
+    const double age_s = pub_now_s - scan_end_s;
+    if (!std::isfinite(age_s) || std::fabs(age_s) > 3600.0)
+    {
+      lio_health_clock_mismatch_ = true;
+      lio_health_last_raw_age_s_ = age_s;
+    }
+    else if (lio_health_ages_.size() < 256)
+    {
+      lio_health_ages_.push_back(age_s);
+    }
+  }
+
+  if (last_timestamp_lidar > 0.0 && scan_end_s > 0.0)
+  {
+    const double lid_backlog_s = std::max(0.0, last_timestamp_lidar - scan_end_s);
+    if (lid_backlog_s > lio_health_max_lid_backlog_s_)
+      lio_health_max_lid_backlog_s_ = lid_backlog_s;
+  }
+
+  if (last_timestamp_lidar > 0.0 && last_timestamp_imu > 0.0)
+  {
+    const double imu_gap_s = last_timestamp_lidar - last_timestamp_imu;
+    if (std::fabs(imu_gap_s) > std::fabs(lio_health_peak_imu_gap_s_))
+      lio_health_peak_imu_gap_s_ = imu_gap_s;
+  }
+
+  if (lid_raw_data_buffer.size() > lio_health_max_lid_q_)
+    lio_health_max_lid_q_ = lid_raw_data_buffer.size();
+  if (imu_buffer.size() > lio_health_max_imu_q_)
+    lio_health_max_imu_q_ = imu_buffer.size();
+
+  const double dt_s = std::chrono::duration<double>(now_tp - lio_health_window_start_).count();
+  if (dt_s < lio_health_report_period_s_) return;
+
+  const double hz = (dt_s > 1e-6) ? (static_cast<double>(lio_health_frames_) / dt_s) : 0.0;
+
+  if (lio_health_clock_mismatch_ && lio_health_ages_.empty())
+  {
+    RCLCPP_WARN(
+        this->node->get_logger(),
+        "[LIO-HEALTH][WARN-CLOCK-DOMAIN] hz=%.2f(n=%zu) raw_age=%.1fs(lidar_ros_clock_mismatch) "
+        "lid_backlog=%.3fs(max_q=%zu) lidar_imu_gap=%+.3fs(max_imu_q=%zu)",
+        hz, lio_health_frames_, lio_health_last_raw_age_s_,
+        lio_health_max_lid_backlog_s_, lio_health_max_lid_q_,
+        lio_health_peak_imu_gap_s_, lio_health_max_imu_q_);
+  }
+  else
+  {
+    double p50 = 0.0, p95 = 0.0, max_age = 0.0, trend_s = 0.0, dp95 = 0.0;
+    if (!lio_health_ages_.empty())
+    {
+      trend_s = lio_health_ages_.back() - lio_health_ages_.front();
+      std::sort(lio_health_ages_.begin(), lio_health_ages_.end());
+      const std::size_t m = lio_health_ages_.size();
+      const std::size_t idx_p50 = (m - 1) / 2;
+      const std::size_t idx_p95 = std::min(m - 1, static_cast<std::size_t>(std::ceil(0.95 * static_cast<double>(m))) - 1);
+      p50 = lio_health_ages_[idx_p50];
+      p95 = lio_health_ages_[idx_p95];
+      max_age = lio_health_ages_.back();
+
+      if (lio_health_has_prev_p95_)
+      {
+        dp95 = p95 - lio_health_prev_p95_;
+        lio_health_growth_streak_ = (dp95 >= 0.05) ? (lio_health_growth_streak_ + 1) : 0;
+      }
+      lio_health_prev_p95_ = p95;
+      lio_health_has_prev_p95_ = true;
+    }
+
+    const bool warn = lio_health_clock_mismatch_ ||
+                      max_age >= 0.35 ||
+                      lio_health_max_lid_q_ >= 2 ||
+                      lio_health_max_lid_backlog_s_ >= 0.25 ||
+                      std::fabs(lio_health_peak_imu_gap_s_) >= 0.50 ||
+                      lio_health_growth_streak_ >= 2;
+
+    if (warn)
+    {
+      RCLCPP_WARN(
+          this->node->get_logger(),
+          "[LIO-HEALTH][WARN-BACKLOG] hz=%.2f(n=%zu) scan_age[p50=%.3fs p95=%.3fs max=%.3fs trend=%+.3fs dp95=%+.3fs streak=%d] "
+          "lid_backlog=%.3fs(max_q=%zu) lidar_imu_gap=%+.3fs(max_imu_q=%zu)",
+          hz, lio_health_frames_, p50, p95, max_age, trend_s, dp95, lio_health_growth_streak_,
+          lio_health_max_lid_backlog_s_, lio_health_max_lid_q_,
+          lio_health_peak_imu_gap_s_, lio_health_max_imu_q_);
+    }
+    else
+    {
+      RCLCPP_INFO(
+          this->node->get_logger(),
+          "[LIO-HEALTH] hz=%.2f(n=%zu) scan_age[p50=%.3fs p95=%.3fs max=%.3fs trend=%+.3fs dp95=%+.3fs streak=%d] "
+          "lid_backlog=%.3fs(max_q=%zu) lidar_imu_gap=%+.3fs(max_imu_q=%zu)",
+          hz, lio_health_frames_, p50, p95, max_age, trend_s, dp95, lio_health_growth_streak_,
+          lio_health_max_lid_backlog_s_, lio_health_max_lid_q_,
+          lio_health_peak_imu_gap_s_, lio_health_max_imu_q_);
+    }
+  }
+
+  lio_health_window_start_ = now_tp;
+  lio_health_frames_ = 0;
+  lio_health_ages_.clear();
+  lio_health_max_lid_backlog_s_ = 0.0;
+  lio_health_peak_imu_gap_s_ = 0.0;
+  lio_health_max_lid_q_ = 0;
+  lio_health_max_imu_q_ = 0;
+  lio_health_clock_mismatch_ = false;
+  lio_health_last_raw_age_s_ = 0.0;
+}
+
 void LIVMapper::publish_odometry(const rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr &pubOdomAftMapped)
 {
   LIO_DIAG_BEGIN(diag_function, "odom_publish");
@@ -1670,6 +1807,7 @@ void LIVMapper::publish_odometry(const rclcpp::Publisher<nav_msgs::msg::Odometry
 #ifdef ENABLE_LIO_DIAGNOSTICS
   diagnostics->odom_published = true;
 #endif
+  recordLioHealth(stamp2Sec(odomAftMapped.header.stamp), LidarMeasures.last_lio_update_time);
 }
 
 void LIVMapper::publish_mavros(const rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr &mavros_pose_publisher)

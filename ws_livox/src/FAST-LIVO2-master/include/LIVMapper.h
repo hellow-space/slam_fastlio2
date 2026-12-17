@@ -13,10 +13,13 @@ which is included as part of this source code package.
 #ifndef LIV_MAPPER_H
 #define LIV_MAPPER_H
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include "IMU_Processing.h"
 #include "vio.h"
 #include "preprocess.h"
+#include "range_filter.hpp"
 #ifdef PRE_ROS_IRON
 #include <cv_bridge/cv_bridge.h>
 #else
@@ -96,6 +99,7 @@ public:
   double blind_rgb_points = 0.0;
   double last_timestamp_lidar = -1.0, last_timestamp_imu = -1.0, last_timestamp_img = -1.0;
   double filter_size_surf_min = 0;
+  fast_livo::RangeFilter range_filter;
   double filter_size_pcd = 0;
   double _first_lidar_time = 0.0;
   double match_time = 0, solve_time = 0, solve_const_H_time = 0;
@@ -204,6 +208,23 @@ public:
   double aver_time_icp = 0;
   double aver_time_map_inre = 0;
   bool colmap_output_en = false;
+
+  // Low-frequency LIO scan-age & queue-depth health monitor (P0)
+  void recordLioHealth(double pub_now_s, double scan_end_s);
+  static constexpr double lio_health_report_period_s_ = 2.0;
+  std::chrono::steady_clock::time_point lio_health_window_start_{};
+  bool lio_health_initialized_ = false;
+  std::size_t lio_health_frames_ = 0;
+  std::vector<double> lio_health_ages_;
+  double lio_health_prev_p95_ = 0.0;
+  bool lio_health_has_prev_p95_ = false;
+  int lio_health_growth_streak_ = 0;
+  double lio_health_max_lid_backlog_s_ = 0.0;
+  double lio_health_peak_imu_gap_s_ = 0.0;
+  std::size_t lio_health_max_lid_q_ = 0;
+  std::size_t lio_health_max_imu_q_ = 0;
+  bool lio_health_clock_mismatch_ = false;
+  double lio_health_last_raw_age_s_ = 0.0;
   
 };
 #endif
